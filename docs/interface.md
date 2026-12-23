@@ -12,3 +12,14 @@ failed and unknown outcomes. Never resend an uncertain write on reconnect.
 Expose profile editing through the controller API. The plugin owns no timers,
 Bluetooth sessions or device secrets. Stopping the plugin must not change a
 heater's state. Validate paths against the Signal K schema before publication.
+
+## Development paths
+
+Use environment.heaters.<id> with fields connected, lastObserved, ambientTemperature,
+bodyTemperature, targetTemperature, supplyVoltage, mode, state, gear,
+autoStartStop and fault. Temperature deltas and targetTemperature PUT use Kelvin.
+The profile PUT document uses the controller's Celsius format. Other PUT
+fields are gear, mode, autoStartStop, start and stop. Start and stop take true.
+The adapter subscribes before fetching initial snapshots and buffers events during sync.
+The dashboard uses the plugin's /heaters, /heaters/:id/history and /heaters/:id/profile
+GET routes. Restrict read access to trusted users too. These are custom paths.

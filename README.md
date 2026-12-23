@@ -3,9 +3,11 @@ Signal K plugin and dashboard for the standalone diesel heater controller.
 
 ## Project status
 
-Interface design. No operational heater control is included in this draft.
+This development build includes a TypeScript adapter and dashboard. The controller and Signal K must share the same loopback network. Set the server process environment variable DIESEL_HEATER_TOKEN privately to the generated controller token. Keep the token out of the browser, plugin options and Git. The controller defaults to port 8765. The plugin defaults to read-only. Enable allowControl only after verifying Signal K access controls and testing against the simulator. Physical operations also require connector permission.
 
-Keep the TypeScript plugin independent of the Bluetooth transport. All device writes go through the controller.
+Use Node 22.15+ and run `npm ci`, `npm test` and `npm pack`. The resulting package includes the static dashboard. For the browser integration test, place the controller checkout beside this repository, use a Python environment with its dependencies on PATH, install Chrome and run `node tests/browser.mjs` after building. The test uses a Signal K host stub and two real simulator sessions. Live Signal K and OpenPlotter acceptance are pending.
+
+The plugin publishes custom environment.heaters.<id> paths. The dashboard displays Celsius, gear labels through HH10, observed temperatures, voltage, command results and editable weekly or one-time profiles. A communication failure can leave the last heating setting active.
 
 [Interface notes](docs/interface.md) · [Synthetic snapshot](docs/example.json)
 
@@ -14,18 +16,12 @@ Keep the TypeScript plugin independent of the Bluetooth transport. All device wr
 - [diesel-heater-controller](https://github.com/hackmare/diesel-heater-controller)
 - [diesel-heater-hcalory-ble](https://github.com/hackmare/diesel-heater-hcalory-ble)
 
-## Roadmap
-
-- [ ] Implement a typed API client with a simulated controller
-- [ ] Map telemetry, units and asynchronous command results to Signal K
-- [ ] Build the profile editor and dashboard and test restart behaviour
-
 ## Development
 
-Run the example check from the repository root.
+Run the tests from the repository root.
 
 ```sh
-node --test tests/example.test.mjs
+npm test
 ```
 
 The draft targets API v1. Packages will use independent semantic versions. No release has been published.
