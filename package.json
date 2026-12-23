@@ -1,0 +1,36 @@
+{
+  "name": "signalk-diesel-heater",
+  "version": "0.1.0-dev.0",
+  "description": "Signal K adapter and dashboard for the local diesel heater controller",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-webapp"
+  ],
+  "signalk": {
+    "displayName": "Diesel heaters"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "files": [
+    "dist",
+    "public",
+    "docs"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.2",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
