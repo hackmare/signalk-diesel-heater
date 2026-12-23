@@ -197,7 +197,7 @@ function plugin(app: App) {
       if (event.type === "snapshot") publish(event.data);
       if (
         event.type === "command" &&
-        ["unknown", "failed", "rejected"].includes(event.data.status)
+        ["unknown", "failed", "rejected", "missed"].includes(event.data.status)
       )
         app.setPluginError(event.heaterId + " command " + event.data.status);
     }

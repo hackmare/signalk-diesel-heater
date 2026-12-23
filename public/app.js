@@ -1,0 +1,393 @@
+"use strict";
+const el = (id) => document.getElementById(id);
+const api = "/plugins/signalk-diesel-heater/heaters";
+let selected = "",
+  device = null,
+  spec = null,
+  canWrite = false,
+  busy = false,
+  samplesHistory = [],
+  ticks = 0,
+  loading = 0;
+const gear = (n) => (n === 10 ? "HH10" : String(n));
+function node(tag, text) {
+  const x = document.createElement(tag);
+  x.textContent = text;
+  return x;
+}
+async function get(url, opts = {}) {
+  const res = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(14000),
+    ...opts,
+  });
+  if (!res.ok) throw Error("Server returned " + res.status);
+  return res.json();
+}
+function controls() {
+  el("actions").disabled = busy || !canWrite;
+  el("profile").disabled = busy || !canWrite || !spec;
+  el("device").disabled = busy;
+  const ops = device?.capabilities.operations || [];
+  for (const b of el("actions").querySelectorAll("button")) {
+    const key = b.dataset.op;
+    const action =
+      {
+        mode: "setMode",
+        targetTemperature: "setTargetC",
+        gear: "setGear",
+        autoStartStop: "setAutoStartStop",
+      }[key] || key;
+    b.disabled =
+      !ops.includes(action) ||
+      (key === "gear" && device.mode !== "gear") ||
+      (key === "targetTemperature" && device.mode === "gear");
+  }
+}
+function display() {
+  const d = device;
+  const show = (n, u = "") => (n == null ? "—" : n + u);
+  el("link").textContent = [
+    d.capabilities.simulated ? "Simulator" : "Physical heater",
+    canWrite ? "Controls available" : "Read only",
+    d.connected ? "Connected" : "Disconnected · stale readings",
+    d.observedAt || "Awaiting data",
+  ].join(" · ");
+  el("measurements").replaceChildren();
+  for (const [key, value] of Object.entries({
+    State: d.state,
+    Mode: d.mode,
+    Target: show(d.targetC, " °C"),
+    Gear: d.gear ? gear(d.gear) : null,
+    Ambient: show(d.ambientC, " °C"),
+    Body: show(d.bodyC, " °C"),
+    Supply: show(d.supplyV, " V"),
+    "Auto start/stop":
+      d.autoStartStop == null ? null : d.autoStartStop ? "On" : "Off",
+    Fault: d.fault,
+  })) {
+    const item = node("div", "");
+    item.append(node("small", key), node("strong", show(value)));
+    el("measurements").append(item);
+  }
+}
+async function refresh() {
+  try {
+    const state = await get(api);
+    if (!state.heaters.length) throw Error("No heaters available");
+    if (!state.heaters.some((d) => d.heaterId === selected)) selected = "";
+    const ids = state.heaters.map((d) => d.heaterId);
+    if (
+      JSON.stringify(ids) !==
+      JSON.stringify([...el("device").options].map((o) => o.value))
+    ) {
+      el("device").replaceChildren(...ids.map((id) => new Option(id, id)));
+    }
+    const reset = !selected;
+    if (reset) selected = el("device").value || ids[0];
+    el("device").value = selected;
+    device = state.heaters.find((d) => d.heaterId === selected);
+    canWrite = state.healthy && state.writable && device.connected;
+    display();
+    if (reset) load();
+    if (++ticks % 5 === 0) readHistory();
+  } catch (e) {
+    canWrite = false;
+    el("link").textContent = "Offline · readings stale · " + e.message;
+  } finally {
+    controls();
+    setTimeout(refresh, 2000);
+  }
+}
+async function put(field, value, out) {
+  if (!canWrite || busy) return;
+  const id = selected;
+  if (
+    !device.capabilities.simulated &&
+    !confirm(
+      id +
+        " · " +
+        field +
+        " → " +
+        (field === "profile"
+          ? "save profile"
+          : field === "targetTemperature"
+            ? Math.round(value - 273.15) + " °C"
+            : value) +
+        "? This can change heating.",
+    )
+  )
+    return;
+  busy = true;
+  controls();
+  out.textContent = "Awaiting confirmation…";
+  try {
+    let r = await get(
+      "/signalk/v1/api/vessels/self/environment/heaters/" + id + "/" + field,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+      },
+    );
+    for (let i = 0; r.state === "PENDING" && i < 24; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const url = new URL(
+        r.href ||
+          r.action?.href ||
+          "/signalk/v1/requests/" + encodeURIComponent(r.requestId),
+        location.origin,
+      );
+      if (url.origin !== location.origin) throw Error("Unexpected response");
+      r = await get(url);
+    }
+    if (r.state !== "COMPLETED" || r.statusCode !== 200)
+      throw Error(r.message || "Unconfirmed");
+    if (field === "profile") await profile();
+    out.textContent =
+      id +
+      " · " +
+      (field === "profile" ? "Profile saved" : "Verified " + field);
+  } catch (e) {
+    out.textContent =
+      e.message + " · Check the reported state before retrying.";
+  } finally {
+    busy = false;
+    controls();
+    readHistory();
+  }
+}
+el("control").onsubmit = (e) => {
+  e.preventDefault();
+  const b = e.submitter;
+  if (!b) return;
+  const op = b.dataset.op;
+  if (
+    op === "targetTemperature" &&
+    (!el("temperature").reportValidity() ||
+      !Number.isInteger(el("temperature").valueAsNumber))
+  )
+    return;
+  const value = {
+    targetTemperature: el("temperature").valueAsNumber + 273.15,
+    gear: Number(el("level").value),
+    mode: b.value,
+    autoStartStop: b.value === "on",
+    start: true,
+    stop: true,
+  }[op];
+  put(op, value, el("result"));
+};
+function row(list, data) {
+  const r = node("div", "");
+  r.className = "entry";
+  const fields = {};
+  for (const [k, v] of Object.entries(data)) {
+    const label = node(
+      "label",
+      {
+        targetC: "°C",
+        days: "Days",
+        at: "ISO date with zone (YYYY-MM-DDThh:mmZ)",
+        time: "Time",
+        start: "Start",
+        end: "End",
+      }[k],
+    );
+    const f = node("input", "");
+    f.className = k;
+    f.required = true;
+    f.type =
+      k === "targetC"
+        ? "number"
+        : ["time", "start", "end"].includes(k)
+          ? "time"
+          : "text";
+    f.value = String(v);
+    if (k === "days") f.pattern = "[0-6](,[0-6])*";
+    fields[k] = f;
+    label.append(f);
+    r.append(label);
+  }
+  r.read = () =>
+    Object.fromEntries(
+      Object.entries(fields).map(([k, f]) => [
+        k,
+        k === "days"
+          ? f.value.split(",").map(Number)
+          : k === "targetC"
+            ? f.valueAsNumber
+            : f.value,
+      ]),
+    );
+  const remove = node("button", "Remove");
+  remove.type = "button";
+  remove.onclick = () => r.remove();
+  r.append(remove);
+  el(list).append(r);
+}
+const week = [0, 1, 2, 3, 4, 5, 6];
+el("add").onclick = () =>
+  row("entries", { days: week, time: "07:00", targetC: 20 });
+el("once").onclick = () => row("entries", { at: "", targetC: 20 });
+el("addWindow").onclick = () =>
+  row("windows", { days: week, start: "07:00", end: "12:00" });
+async function profile() {
+  const id = selected,
+    version = ++loading;
+  spec = null;
+  controls();
+  try {
+    const p = await get(api + "/" + id + "/profile");
+    if (version !== loading || id !== selected) return;
+    el("zone").value = p.zone;
+    el("enabled").checked = p.enabled;
+    el("pause").value = p.overrideUntil
+      ? new Date(p.overrideUntil).toISOString().slice(0, 19)
+      : "";
+    for (const k of ["entries", "windows"]) {
+      el(k).replaceChildren();
+      p[k].forEach((v) => row(k, v));
+    }
+    spec = p;
+    el("saved").textContent = "Revision " + p.revision;
+  } catch {
+    el("saved").textContent = "Profile unavailable";
+  }
+  controls();
+}
+el("editor").onsubmit = (e) => {
+  e.preventDefault();
+  if (!spec) return;
+  const values = (k) => [...el(k).children].map((r) => r.read());
+  const pause = el("pause").value;
+  put(
+    "profile",
+    {
+      revision: spec.revision,
+      zone: el("zone").value,
+      enabled: el("enabled").checked,
+      entries: values("entries"),
+      windows: values("windows"),
+      overrideUntil: pause ? new Date(pause + "Z").toISOString() : null,
+    },
+    el("saved"),
+  );
+};
+el("reload").onclick = profile;
+function charts() {
+  el("charts").replaceChildren();
+  const start = Date.parse(samplesHistory.at(0)?.observedAt),
+    end = Date.parse(samplesHistory.at(-1)?.observedAt);
+  el("range").textContent = isFinite(start)
+    ? new Date(start).toLocaleString() +
+      " – " +
+      new Date(end).toLocaleTimeString()
+    : "No samples";
+  for (const [key, name] of Object.entries({
+    targetC: "Target °C",
+    gear: "Gear",
+    bodyC: "Body °C",
+    ambientC: "Ambient °C",
+    supplyV: "Supply V",
+  })) {
+    const samples = samplesHistory.filter((s) => Number.isFinite(s[key]));
+    if (!samples.length) continue;
+    const values = samples.map((s) => s[key]),
+      lo = Math.min(...values),
+      hi = Math.max(...values);
+    const fmt = key === "gear" ? gear : String;
+    const label = name + " · " + fmt(lo) + " – " + fmt(hi);
+    const c = node("canvas", "");
+    c.setAttribute("aria-label", label);
+    el("charts").append(node("small", label), c);
+    const w = c.clientWidth,
+      h = 94;
+    c.width = w * 2;
+    c.height = h * 2;
+    const ctx = c.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.strokeStyle = "#7be5d2";
+    ctx.lineWidth = 2;
+    let last = 0,
+      prev = 0;
+    for (const s of samplesHistory) {
+      const t = Date.parse(s.observedAt),
+        x = ((t - start) / (end - start || 1)) * (w - 3) + 1,
+        y = hi === lo ? h / 2 : 8 + ((hi - s[key]) / (hi - lo)) * (h - 16);
+      if (!Number.isFinite(s[key])) {
+        last = 0;
+        continue;
+      }
+      if (!last || t - last > 7000) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 1, y);
+      } else {
+        ctx.lineTo(x, prev);
+        ctx.lineTo(x, y);
+      }
+      last = t;
+      prev = y;
+    }
+    ctx.stroke();
+  }
+}
+async function readHistory() {
+  const id = selected;
+  try {
+    const logs = await get(api + "/" + id + "/history");
+    if (id !== selected) return;
+    samplesHistory = logs
+      .filter((e) => e.type === "snapshot" && e.data.connected)
+      .map((e) => e.data);
+    charts();
+    el("log").replaceChildren(
+      ...logs
+        .filter((e) => e.type === "command" && e.data.status !== "pending")
+        .reverse()
+        .slice(0, 8)
+        .map(({ data: d }) =>
+          node(
+            "li",
+            d.finishedAt +
+              " · " +
+              d.operation +
+              " " +
+              d.value +
+              " · " +
+              d.status +
+              " · " +
+              d.reason,
+          ),
+        ),
+    );
+  } catch {
+    el("range").textContent = "History unavailable";
+  }
+}
+function load() {
+  el("temperature").value = device.targetC ?? "";
+  const [min, max] = device.capabilities.gearRange || [1, 1];
+  el("level").replaceChildren(
+    ...Array.from(
+      { length: max - min + 1 },
+      (_, i) => new Option(gear(min + i), String(min + i)),
+    ),
+  );
+  el("level").value = String(device.gear || min);
+  el("result").textContent = "";
+  el("log").replaceChildren();
+  samplesHistory = [];
+  charts();
+  profile();
+  readHistory();
+}
+el("device").onchange = () => {
+  selected = el("device").value;
+  canWrite = false;
+  controls();
+  device = null;
+  selected = "";
+};
+window.addEventListener("resize", charts);
+refresh();

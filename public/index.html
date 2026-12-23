@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Diesel heaters</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <h1>Diesel heaters</h1>
+      <select id="device" aria-label="Heater"></select>
+    </header>
+    <p id="link" role="status">Connecting…</p>
+    <section id="measurements" aria-label="Latest observations"></section>
+    <article>
+      <h2>Control</h2>
+      <form id="control" novalidate>
+        <fieldset disabled id="actions">
+          <div>
+            <label
+              >Target °C<input id="temperature" type="number" step="1" /></label
+            ><button data-op="targetTemperature">Set target</button>
+          </div>
+          <div>
+            <label>Power level<select id="level"></select></label
+            ><button data-op="gear">Set gear</button>
+          </div>
+          <div>
+            <button data-op="mode" value="thermostat">Thermostat mode</button
+            ><button data-op="mode" value="gear">Gear mode</button>
+          </div>
+          <div>
+            <button data-op="autoStartStop" value="on">
+              Enable auto start/stop</button
+            ><button data-op="autoStartStop" value="off">
+              Disable auto start/stop
+            </button>
+          </div>
+          <div>
+            <button data-op="start">Start</button
+            ><button data-op="stop">Stop</button>
+          </div>
+        </fieldset>
+      </form>
+      <p>
+        Automatic start/stop can reignite a heater after a target change. Gear
+        mode uses fixed output.
+      </p>
+      <output id="result" role="status"></output>
+    </article>
+    <article>
+      <h2>Recent readings</h2>
+      <p id="range"></p>
+      <div id="charts"></div>
+    </article>
+    <article>
+      <header>
+        <h2>Temperature profile</h2>
+        <button id="reload">Reload saved</button>
+      </header>
+      <form id="editor">
+        <fieldset id="profile" disabled>
+          <div>
+            <label
+              >Time zone<input
+                required
+                id="zone"
+                placeholder="America/Vancouver" /></label
+            ><label
+              ><input type="checkbox" id="enabled" /> Schedule enabled</label
+            >
+          </div>
+          <p>
+            Weekly times use the selected zone. Day numbers run from Monday (0)
+            to Sunday (6).
+          </p>
+          <div id="entries"></div>
+          <button type="button" id="add">Add weekly change</button>
+          <button type="button" id="once">Add one-time change</button>
+          <h3>Schedule windows</h3>
+          <p>
+            Outside these windows scheduled target changes are skipped. Factory
+            timers still control shutdown and rest periods. An empty list
+            permits changes all week.
+          </p>
+          <div id="windows"></div>
+          <button type="button" id="addWindow">Add window</button>
+          <div>
+            <label
+              >Pause until (UTC, optional)<input
+                type="datetime-local"
+                step="1"
+                id="pause"
+            /></label>
+          </div>
+          <button>Save profile</button>
+        </fieldset>
+      </form>
+      <output id="saved" role="status"></output>
+    </article>
+    <article>
+      <h2>Recent commands</h2>
+      <ol id="log"></ol>
+    </article>
+  </main>
+  <script src="app.js"></script>
+</html>
