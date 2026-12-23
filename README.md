@@ -29,3 +29,7 @@ node --test tests/example.test.mjs
 ```
 
 The draft targets API v1. Packages will use independent semantic versions. No release has been published.
+
+## License
+
+[MIT](LICENSE)
