@@ -240,7 +240,14 @@ function display() {
   el("link").textContent = [
     d.capabilities.simulated ? "Simulator" : "Physical heater",
     canWrite ? "Controls available" : "Read only",
-    d.connected ? "Connected" : "Disconnected · stale readings",
+    d.connected
+      ? "Connected"
+      : (d.linkMessage || "Disconnected") + " · stale readings",
+    ...(!d.connected &&
+    d.consecutiveFailures &&
+    d.linkMessage !== "Controller disconnected"
+      ? ["Failed attempts: " + d.consecutiveFailures]
+      : []),
     d.observedAt || "Awaiting data",
   ].join(" · ");
   el("measurements").replaceChildren();
@@ -282,9 +289,11 @@ async function refresh() {
     }
     el("device").value = selected || "";
     if (!next) {
-      el("link").textContent = state.heaters.length
-        ? "Select a heater"
-        : "No heaters available";
+      el("link").textContent = !state.healthy
+        ? "Controller unavailable · awaiting connection"
+        : state.heaters.length
+          ? "Select a heater"
+          : "No heaters available";
       return;
     }
     const reset = !device;
@@ -308,7 +317,16 @@ async function refresh() {
     if (++ticks % 5 === 0) readHistory();
   } catch (e) {
     canWrite = false;
-    el("link").textContent = "Offline · readings stale · " + e.message;
+    if (e.status === 401) {
+      const signIn = node("a", "Sign in to Signal K");
+      signIn.href =
+        "/admin/#/login?redirect=" +
+        encodeURIComponent(location.pathname + location.search);
+      el("link").replaceChildren(
+        "Authentication required · readings stale · ",
+        signIn,
+      );
+    } else el("link").textContent = "Offline · readings stale · " + e.message;
   } finally {
     controls();
     setTimeout(refresh, 2000);

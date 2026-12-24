@@ -137,7 +137,32 @@ try {
     errors.push(e);
   });
   page.setDefaultTimeout(12000);
+  const heaterApi = "**/plugins/signalk-diesel-heater/heaters";
+  await page.route(heaterApi, (route) => route.fulfill({ status: 401 }), {
+    times: 1,
+  });
   await page.goto("http://127.0.0.1:" + host.address().port);
+  const login = page.getByRole("link", { name: "Sign in to Signal K" });
+  await login.waitFor();
+  assert.equal(await login.getAttribute("href"), "/admin/#/login?redirect=%2F");
+  await page.route(
+    heaterApi,
+    async (route) => {
+      const res = await route.fetch();
+      const state = await res.json();
+      Object.assign(state.heaters[0], {
+        connected: false,
+        linkMessage: "Bluetooth discovery stalled during startup",
+        consecutiveFailures: 2,
+      });
+      await route.fulfill({ json: state });
+    },
+    { times: 1 },
+  );
+  await page
+    .getByText(/Bluetooth discovery stalled.*Failed attempts: 2/)
+    .waitFor();
+  assert(await page.locator("[data-op=targetTemperature]").isDisabled());
   await page.getByText(/Simulator · Controls available/).waitFor();
   assert.equal(await page.locator("#device option").count(), 12);
   assert.equal(

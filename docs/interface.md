@@ -155,3 +155,22 @@ while idle. It preserves the accumulated time. The dashboard displays
 (boolean or null for unsupported controllers). Begin also requires
 a fresh observation timestamp, previous gear and whole minutes. The controller
 handles timing and readback. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
+
+## Connection watchdog
+
+The plugin pings the controller WebSocket every five seconds. If the previous
+ping remains unanswered at the next check, it closes the socket, marks
+readings stale and uses the existing three-second reconnect delay. A
+heartbeat confirms transport availability only. Heater state still depends
+on fresh observations. Losing the controller disables writes.
+
+The heater list can include `linkIssue`, `consecutiveFailures` and a
+human-readable `linkMessage`. The dashboard and visual heater notification
+distinguish discovery timeouts, failed scan operations, completed scans
+without the heater, lost telemetry and controller disconnection. The alert
+clears after recovery unless another issue remains. A pending HH10 safety
+check takes priority. Older controllers provide only generic link status.
+HTTP 401 shows a Signal K login link and keeps controls disabled.
+
+The watchdog requires the updated controller and Bluetooth connector for
+detailed scan failures. It does not restart the shared Bluetooth service.

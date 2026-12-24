@@ -7,6 +7,8 @@ type Snapshot = {
   heaterId: string;
   apiVersion: number;
   observedAt: string | null;
+  linkIssue?: string | null;
+  consecutiveFailures?: number;
   maintenance?: {
     runningSeconds: number;
     phase: string;
@@ -65,6 +67,30 @@ const fields: Record<string, keyof typeof metadata> = {
   autoStartStop: "autoStartStop",
   fault: "fault",
 };
+function linkMessage(s: Snapshot) {
+  switch (s.linkIssue) {
+    case "discovery_start_timeout":
+      return "Bluetooth discovery stalled during startup";
+    case "discovery_stop_timeout":
+      return "Bluetooth discovery stalled during shutdown";
+    case "discovery_start_failed":
+      return "Bluetooth discovery failed to start";
+    case "discovery_stop_failed":
+      return "Bluetooth discovery failed to stop";
+    case "device_not_seen":
+      return "Scan completed without detecting this heater";
+    case "connect_timeout":
+      return "Heater connection timed out";
+    case "connect_failed":
+      return "Heater connection failed";
+    case "telemetry_timeout":
+      return "Heater telemetry timed out";
+    case "telemetry_failed":
+      return "Heater telemetry interrupted";
+    default:
+      return "Heater disconnected";
+  }
+}
 const actions: Record<string, string> = {
   targetTemperature: "setTargetC",
   mode: "setMode",
@@ -203,7 +229,7 @@ function plugin(app: App) {
           app.setPluginError("Unable to set heater metadata for " + key);
       });
   }
-  function publish(s: Snapshot) {
+  function publish(s: Snapshot, controllerLost = false) {
     if (!valid(s.heaterId) || s.apiVersion !== 1)
       throw Error("Unexpected snapshot");
     const key = s.heaterId,
@@ -242,11 +268,13 @@ function plugin(app: App) {
     const problem =
       s.maintenance?.phase === "check"
         ? "Check the physical heater now. HH10 may still be active."
-        : !s.connected
-          ? "Link lost"
-          : s.state === "fault"
-            ? "Heater fault " + s.fault
-            : null;
+        : controllerLost
+          ? "Controller disconnected"
+          : !s.connected
+            ? linkMessage(s)
+            : s.state === "fault"
+              ? "Heater fault " + s.fault
+              : null;
     values.push({
       path: "notifications.environment.heaters." + key,
       value: problem
@@ -292,7 +320,24 @@ function plugin(app: App) {
         stream.terminate();
       }
     });
+    // A half-open socket may never send a close event. Probe only the local
+    // controller. A missing pong goes through the normal reconnect path.
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let awaitingPong = false;
+    stream.on("pong", () => {
+      awaitingPong = false;
+    });
     stream.on("open", async () => {
+      heartbeat = setInterval(() => {
+        if (stream.readyState !== WebSocket.OPEN) return;
+        if (awaitingPong) {
+          stream.terminate();
+          return;
+        }
+        awaitingPong = true;
+        stream.ping();
+      }, 5000);
+      heartbeat.unref();
       try {
         const all: Snapshot[] = await request("heaters");
         if (
@@ -329,7 +374,7 @@ function plugin(app: App) {
               ],
             });
           }
-        current.forEach(publish);
+        current.forEach((s) => publish(s));
         active = healthy = true;
         app.setPluginStatus(devices.size + " configured heaters");
       } catch {
@@ -338,9 +383,11 @@ function plugin(app: App) {
     });
     stream.on("error", () => stream.terminate());
     stream.on("close", () => {
+      clearInterval(heartbeat);
       if (scope.signal.aborted) return;
       healthy = false;
-      for (const s of devices.values()) publish({ ...s, connected: false });
+      for (const s of devices.values())
+        publish({ ...s, connected: false }, true);
       app.setPluginError("Controller disconnected");
       timer = setTimeout(() => connect(scope), 3000);
     });
@@ -447,11 +494,19 @@ function plugin(app: App) {
         res.status(200).json({
           writable,
           healthy,
-          heaters: [...devices.values()].map((s) =>
-            names.has(s.heaterId)
-              ? { ...s, displayName: names.get(s.heaterId) }
-              : s,
-          ),
+          heaters: [...devices.values()].map((s) => ({
+            ...s,
+            ...(names.has(s.heaterId)
+              ? { displayName: names.get(s.heaterId) }
+              : {}),
+            ...(!s.connected
+              ? {
+                  linkMessage: healthy
+                    ? linkMessage(s)
+                    : "Controller disconnected",
+                }
+              : {}),
+          })),
         }),
       );
       for (const name of ["history", "profile", "profiles"]) {

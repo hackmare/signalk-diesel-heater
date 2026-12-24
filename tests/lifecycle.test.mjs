@@ -386,3 +386,44 @@ test("removed heaters cannot receive commands after reconnect", async (t) => {
   );
   assert.equal((await get("/heaters/:id/profile", "demo")).status, 404);
 });
+
+test("watchdog distinguishes a stalled scanner from a completed scan and clears on recovery", async (t) => {
+  const { send, deltas, get } = await setup(t);
+  const alert = () =>
+    deltas
+      .at(-1)
+      .delta.updates[0].values.find(
+        (v) => v.path === "notifications.environment.heaters.demo",
+      ).value;
+  send(1, {
+    ...demo,
+    connected: false,
+    linkIssue: "discovery_start_timeout",
+    consecutiveFailures: 2,
+  });
+  await until(() => deltas.length === 2);
+  assert.match(alert().message, /discovery stalled/);
+  const status = (await get()).body;
+  assert.equal(status.healthy, true);
+  assert.equal(status.heaters[0].consecutiveFailures, 2);
+  assert.match(status.heaters[0].linkMessage, /discovery stalled/);
+  send(2, { ...demo, connected: false, linkIssue: "device_not_seen" });
+  await until(() => deltas.length === 3);
+  assert.match(alert().message, /Scan completed/);
+  send(3, demo);
+  await until(() => deltas.length === 4);
+  assert.equal(alert(), null);
+});
+test("silent socket closes and reconnects without issuing commands", async (t) => {
+  const { clients, requests, errors, statuses, get } = await setup(t, true);
+  clients[0].socket.pong = () => {};
+  await wait(5500);
+  await until(() => errors.includes("Controller disconnected"));
+  assert.equal(
+    (await get()).body.heaters[0].linkMessage,
+    "Controller disconnected",
+  );
+  await until(() => statuses.length === 2);
+  assert.equal((await get()).body.healthy, true);
+  assert.ok(requests.every((r) => r.method === "GET"));
+});

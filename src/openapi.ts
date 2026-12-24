@@ -145,6 +145,16 @@ export function getOpenApi() {
                 "Optional dashboard label. Use heaterId for routing.",
             },
             connected: { type: "boolean" },
+            linkIssue: {
+              type: "string",
+              nullable: true,
+              description: "Latest failed connection or discovery phase",
+            },
+            consecutiveFailures: { type: "integer", minimum: 0 },
+            linkMessage: {
+              type: "string",
+              description: "Dashboard explanation when disconnected",
+            },
             observedAt: { ...stamp, nullable: true },
             state: { type: "string" },
             mode: { type: "string", nullable: true },
