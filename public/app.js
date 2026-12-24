@@ -8,6 +8,7 @@ let selected = null,
   canWrite = false,
   busy = false,
   samplesHistory = [],
+  scheduledHistory = [],
   ticks = 0,
   loading = 0;
 const gear = (n) => (n === 10 ? "HH10" : String(n));
@@ -539,9 +540,11 @@ async function profile() {
       p[k].forEach((v) => row(k, v));
     }
     spec = p;
+    savedTrace(p);
     el("saved").textContent = "Revision " + p.revision;
   } catch {
     if (version !== loading || id !== selected) return;
+    el("plan").textContent = "Saved schedule unavailable";
     el("saved").textContent = "Profile unavailable";
   }
   controls();
@@ -568,6 +571,105 @@ el("editor").onsubmit = (e) => {
   }
 };
 el("reload").onclick = profile;
+function savedTrace(p) {
+  const plan = el("plan");
+  plan.replaceChildren(
+    node(
+      "h3",
+      "Saved schedule · " +
+        (p.enabled ? "Enabled" : "Disabled") +
+        " · " +
+        p.zone,
+    ),
+  );
+  if (!p.entries.length) {
+    plan.append(node("small", "No saved changes"));
+    return;
+  }
+  plan.append(
+    node("small", "Planned targets only. Check recent commands for execution."),
+  );
+  if (p.overrideUntil && Date.parse(p.overrideUntil) > Date.now())
+    plan.append(
+      node(
+        "p",
+        "Paused until " +
+          wallTime(Date.parse(p.overrideUntil), p.zone).replace("T", " "),
+      ),
+    );
+  if (p.windows.length)
+    plan.append(
+      node("p", "Schedule windows apply. Changes outside them are skipped."),
+    );
+  const weekly = p.entries
+    .filter((e) => e.days)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const groups = new Map();
+  for (const day of week) {
+    const changes = weekly.filter((e) => e.days.includes(day));
+    if (!changes.length) continue;
+    const key = JSON.stringify(changes.map((e) => [e.time, e.targetC]));
+    if (!groups.has(key)) groups.set(key, { changes, days: [] });
+    groups
+      .get(key)
+      .days.push(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day]);
+  }
+  for (const { changes, days } of groups.values()) {
+    const label = days.length === 7 ? "Every day" : days.join(", ");
+    const description = changes
+      .map((e) => e.time + " · " + e.targetC + " °C")
+      .join("   /   ");
+    plan.append(node("h4", label));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 720 90");
+    svg.setAttribute("aria-hidden", "true");
+    const values = changes.map((e) => e.targetC);
+    const low = Math.min(...values),
+      high = Math.max(...values);
+    let path = "";
+    for (const change of changes) {
+      const [hour, minute] = change.time.split(":").map(Number);
+      const x = hour * 30 + minute / 2;
+      const y =
+        high === low ? 45 : 8 + ((high - change.targetC) * 74) / (high - low);
+      path += path ? " H" + x + " V" + y : "M" + x + " " + y;
+    }
+    const line = document.createElementNS(svg.namespaceURI, "path");
+    line.setAttribute("d", path + " H720");
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(line);
+    const axis = node("div", "");
+    for (const time of ["00:00", "06:00", "12:00", "18:00", "24:00"])
+      axis.append(node("small", time));
+    plan.append(svg, axis, node("p", description));
+  }
+  const once = p.entries
+    .filter((e) => e.at)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  if (once.length) plan.append(node("h4", "One-time changes"));
+  for (const e of once)
+    plan.append(
+      node(
+        "div",
+        wallTime(Date.parse(e.at), p.zone).replace("T", " ") +
+          " · " +
+          e.targetC +
+          " °C",
+      ),
+    );
+}
+function scheduledCommand(d) {
+  return (
+    d.operation === "setTargetC" &&
+    d.requestId?.startsWith("sched_" + selected + "_")
+  );
+}
+function commandTime(d) {
+  // A missed command can be recorded hours after its scheduled time.
+  return scheduledCommand(d)
+    ? Date.parse(d.expiresAt) - 60000
+    : Date.parse(d.finishedAt);
+}
 function charts() {
   el("charts").replaceChildren();
   const start = Date.parse(samplesHistory.at(0)?.observedAt),
@@ -585,12 +687,27 @@ function charts() {
     supplyV: "Supply V",
   })) {
     const samples = samplesHistory.filter((s) => Number.isFinite(s[key]));
-    if (!samples.length) continue;
-    const values = samples.map((s) => s[key]),
+    const points =
+      key === "targetC"
+        ? scheduledHistory.filter(
+            (d) => commandTime(d) >= start && commandTime(d) <= end,
+          )
+        : [];
+    if (!samples.length && !points.length) continue;
+    const values = [
+        ...samples.map((s) => s[key]),
+        ...points.map((d) => d.value),
+      ],
       lo = Math.min(...values),
       hi = Math.max(...values);
     const fmt = key === "gear" ? gear : String;
-    const label = name + " · " + fmt(lo) + " – " + fmt(hi);
+    const observed = samples.map((s) => s[key]);
+    const label =
+      name +
+      " · " +
+      (observed.length
+        ? fmt(Math.min(...observed)) + " – " + fmt(Math.max(...observed))
+        : "No readings");
     const c = node("canvas", "");
     c.setAttribute("aria-label", label);
     el("charts").append(node("small", label), c);
@@ -623,6 +740,23 @@ function charts() {
       prev = y;
     }
     ctx.stroke();
+    if (points.length) {
+      for (const d of points) {
+        const x = ((commandTime(d) - start) / (end - start || 1)) * (w - 3) + 1;
+        const y =
+          hi === lo ? h / 2 : 8 + ((hi - d.value) / (hi - lo)) * (h - 16);
+        ctx.fillStyle = d.status === "verified" ? "#ffda9a" : "#ff8989";
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      el("charts").append(
+        node(
+          "small",
+          "Scheduled changes · Gold = verified · Red = unverified or missed",
+        ),
+      );
+    }
   }
 }
 async function readHistory() {
@@ -631,6 +765,14 @@ async function readHistory() {
   try {
     const logs = await get(api + "/" + id + "/history");
     if (id !== selected) return;
+    scheduledHistory = logs
+      .filter(
+        (e) =>
+          e.type === "command" &&
+          scheduledCommand(e.data) &&
+          e.data.status !== "pending",
+      )
+      .map((e) => e.data);
     samplesHistory = logs
       .filter((e) => e.type === "snapshot" && e.data.connected)
       .map((e) => e.data);
@@ -643,7 +785,9 @@ async function readHistory() {
         .map(({ data: d }) =>
           node(
             "li",
-            d.finishedAt +
+            (scheduledCommand(d)
+              ? "Scheduled · " + new Date(commandTime(d)).toLocaleString()
+              : d.finishedAt) +
               " · " +
               d.operation +
               " " +
@@ -671,6 +815,7 @@ function load() {
   el("level").value = String(device.gear || min);
   el("result").textContent = "";
   el("log").replaceChildren();
+  scheduledHistory = [];
   samplesHistory = [];
   charts();
   profile();
@@ -682,10 +827,12 @@ function clearSelection(id) {
   canWrite = false;
   device = spec = null;
   loading++;
+  scheduledHistory = [];
   samplesHistory = [];
   charts();
   for (const key of [
     "log",
+    "plan",
     "measurements",
     "level",
     "entries",

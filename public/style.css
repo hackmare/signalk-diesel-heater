@@ -146,3 +146,28 @@ output,
 #cycle [hidden] {
   display: none;
 }
+#plan {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+#plan h4 {
+  margin: 12px 0 4px;
+}
+#plan svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: #ffda9a;
+  stroke-width: 2;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+}
+#plan svg + div {
+  display: flex;
+  justify-content: space-between;
+}
