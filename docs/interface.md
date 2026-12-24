@@ -104,6 +104,21 @@ can cross midnight and must not overlap. Empty windows allow all times.
 The controller has 60 seconds to submit each eligible change. A schedule
 does not program factory timers or enforce rest periods.
 
+### Periods and power rows
+
+Temperature entries optionally include an exclusive end, either local
+`end` for weekly rows or a timestamp `until` for dated rows. Entries
+without an end keep their existing shape. Send changed rows in edit
+order, newest last. The controller preserves unchanged rows' relative age.
+
+Power entries use `action` equal to `start` or `stop` with either
+`days` and `time`, or `at`. Dated power entries can repeat with a positive
+integer `every`, a `unit` of minutes, hours, days, weeks or months, and an
+optional inclusive timestamp `through`. The limit never implies a stop.
+The controller checks scheduling and operation permissions, resolves
+coincident stops first and records each attempted command. A failed or
+missed stop requires local verification.
+
 ### Heater identity
 
 Each snapshot in the plugin's `GET /heaters` response may include a

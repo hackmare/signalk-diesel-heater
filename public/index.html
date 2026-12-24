@@ -113,7 +113,7 @@
     </article>
     <article>
       <header>
-        <h2>Temperature profile</h2>
+        <h2>Heating schedule</h2>
         <button id="reload">Reload saved</button>
       </header>
       <form id="editor">
@@ -130,14 +130,43 @@
             clock hours and converts one-time changes and pauses to the new
             zone. Days run from Monday (0) to Sunday (6).
           </p>
+          <p>
+            Leave the end blank for a change that lasts to the next setting. For
+            overlapping periods the most recently added or edited setting wins
+            until it ends. A manual change lasts until the next scheduled
+            change. Disable scheduling to hold it longer. When a period ends,
+            the next applicable target takes over, or the previous observed
+            target is restored if no other setting applies.
+          </p>
           <div id="entries"></div>
           <button type="button" id="add">Add weekly change</button>
           <button type="button" id="once">Add one-time change</button>
+          <h3>Scheduled power</h3>
+          <p>
+            Starts can ignite the heater automatically. A missed stop can leave
+            it running. The controller needs power and a working connection for
+            both commands.
+          </p>
+          <button type="button" id="weeklyPower">
+            Add weekly start or stop
+          </button>
+          <button type="button" id="oncePower">
+            Add one-time start or stop
+          </button>
+          <button type="button" id="repeatPower">
+            Add recurring start or stop
+          </button>
+          <button type="button" id="runPeriod">Add dated start and stop</button>
+          <p>
+            Set start and stop separately for a repeating run. Repeat through
+            limits future commands and does not turn the heater off. Monthly
+            dates missing from a month are skipped.
+          </p>
           <h3>Schedule windows</h3>
           <p>
-            Outside these windows scheduled target changes are skipped. Factory
-            timers still control shutdown and rest periods. An empty list
-            permits changes all week.
+            Outside these windows scheduled changes, including starts and stops,
+            are skipped. Factory timers still control shutdown and rest periods.
+            An empty list permits changes all week.
           </p>
           <div id="windows"></div>
           <button type="button" id="addWindow">Add window</button>

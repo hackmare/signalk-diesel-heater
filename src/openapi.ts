@@ -34,6 +34,12 @@ const days = {
   description: "Monday is 0 and Sunday is 6.",
 };
 const time = { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" };
+const action = { type: "string", enum: ["start", "stop"] };
+const every = { type: "integer", minimum: 1, maximum: 999999 };
+const unit = {
+  type: "string",
+  enum: ["minutes", "hours", "days", "weeks", "months"],
+};
 const stamp = { type: "string", format: "date-time" };
 function row(properties: Record<string, object>) {
   return {
@@ -206,6 +212,12 @@ export function getOpenApi() {
               oneOf: [
                 row({ days, time, targetC }),
                 row({ at: stamp, targetC }),
+                row({ days, time, end: time, targetC }),
+                row({ at: stamp, until: stamp, targetC }),
+                row({ days, time, action }),
+                row({ at: stamp, action }),
+                row({ at: stamp, action, every, unit }),
+                row({ at: stamp, action, every, unit, through: stamp }),
               ],
             }),
             maxItems: 128,
@@ -214,7 +226,7 @@ export function getOpenApi() {
             ...array(row({ days, start: time, end: time })),
             maxItems: 128,
             description:
-              "Permitted setpoint windows. An empty list allows all times.",
+              "Permitted temperature and power windows. An empty list allows all times.",
           },
         }),
       },

@@ -46,6 +46,32 @@ editor saved first, use **Reload saved** and reconcile the edits. A saved
 profile confirms storage only. Check the command result and the heater's
 reported target after the due time.
 
+## Timed overrides and scheduled power
+
+Use a controller with [timed settings and scheduled power](https://github.com/hackmare/diesel-heater-controller/pull/5).
+Older controllers reject these new rows. A saved temperature period can
+immediately adjust a running thermostat. The most recently created or
+edited active period takes priority. An unrelated future edit leaves a
+manual target alone. A manual change lasts to the next scheduled change.
+Disable the schedule to keep manual control.
+
+- For a daily period set the days, time, end and temperature. An end earlier
+  than the start crosses midnight.
+- For a three-hour exception choose **Add one-time change** and set both
+  dates and times. At expiry the underlying schedule resumes. If none
+  applies the controller tries to restore the previous observed target.
+- Choose **Add dated start and stop** for a single run. For recurring runs
+  add separate start and stop commands with their own dates and intervals.
+  Check that every start has a corresponding stop. **Repeat through**
+  limits repetitions and does not turn off the heater.
+- Minutes and hours use elapsed time. Days, weeks and months use the profile
+  time zone. Missing dates such as February 31 are skipped. The weekly graph
+  shows baseline changes. Periods and power commands appear as text.
+
+**A scheduled start can ignite the heater. A missed stop can leave it running.**
+Check the physical installation, controller permissions and device readback.
+Connection loss, pauses and schedule windows can prevent commands.
+
 ## Reading the schedule trace
 
 **Recent readings** plots the heater’s reported values from the latest 900
@@ -87,7 +113,7 @@ the field and enter the exact time in UTC. Save the profile to apply edits.
 - **A disconnected heater may still be running.** Check the physical
   controller before retrying an uncertain request. Disabling the plugin
   leaves existing controller schedules and factory timers in effect.
-- Schedule windows only restrict scheduled setpoint changes. They do not
+- Schedule windows restrict scheduled temperature and power changes. They do not
   command shutdown. Supply voltage is device telemetry with model-dependent
   resolution. Physical OpenPlotter acceptance is pending.
 
