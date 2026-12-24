@@ -171,3 +171,28 @@ output,
   display: flex;
   justify-content: space-between;
 }
+
+#library[hidden],
+#activationSection[hidden] {
+  display: none;
+}
+#library {
+  display: block;
+}
+#library > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+#profileChoice,
+#newName {
+  max-width: min(18rem, 70vw);
+}
+#calendar {
+  display: block;
+}
+#activeProfile {
+  color: var(--a);
+  overflow-wrap: anywhere;
+}

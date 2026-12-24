@@ -96,6 +96,17 @@ export function getOpenApi() {
           },
         },
       },
+      "/heaters/{id}/profiles": {
+        get: {
+          operationId: "listHeaterProfiles",
+          summary: "Read the active name, revision and saved profile calendars",
+          parameters: [device],
+          responses: {
+            "200": json("Per-heater profile library", ref("Profiles")),
+            ...errors,
+          },
+        },
+      },
       "/heaters/{id}/profile": {
         get: {
           operationId: "getHeaterProfile",
@@ -126,6 +137,8 @@ export function getOpenApi() {
           properties: {
             apiVersion: { type: "integer", enum: [1] },
             heaterId: device.schema,
+            activeProfile: { type: "string" },
+            profilesRevision: { type: "integer" },
             displayName: {
               type: "string",
               description:
@@ -201,6 +214,24 @@ export function getOpenApi() {
             description:
               "Snapshot, command record, maintenance or profile according to the event type.",
           },
+        }),
+        Profiles: row({
+          active: { type: "string" },
+          revision: { type: "integer" },
+          items: array(
+            row({
+              name: { type: "string" },
+              profile: ref("Profile"),
+              calendar: array({
+                oneOf: [
+                  row({ days, time }),
+                  row({ at: stamp }),
+                  row({ at: stamp, every, unit }),
+                  row({ at: stamp, every, unit, through: stamp }),
+                ],
+              }),
+            }),
+          ),
         }),
         Profile: row({
           revision: { type: "integer" },

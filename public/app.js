@@ -5,6 +5,8 @@ let selected = null,
   choices = "",
   device = null,
   spec = null,
+  library = null,
+  dirty = false,
   canWrite = false,
   busy = false,
   samplesHistory = [],
@@ -34,6 +36,21 @@ function controls() {
   el("actions").disabled = busy || !canWrite;
   el("profile").disabled = busy || !canWrite || !spec;
   el("device").disabled = busy;
+  const chosen = el("profileChoice").value;
+  el("profileChoice").disabled = busy || !library;
+  for (const key of [
+    "activateProfile",
+    "deleteProfile",
+    "newProfile",
+    "copyProfile",
+    "newName",
+  ])
+    el(key).disabled =
+      busy ||
+      !library ||
+      !canWrite ||
+      ((key === "activateProfile" || key === "deleteProfile") &&
+        chosen === library.active);
   el("reload").disabled = busy || !device;
   const ops = device?.capabilities.operations || [];
   for (const b of el("actions").querySelectorAll("button")) {
@@ -275,6 +292,19 @@ async function refresh() {
     canWrite = state.healthy && state.writable && device.connected;
     display();
     if (reset) load();
+    else if (
+      library &&
+      next.activeProfile &&
+      library.active !== next.activeProfile &&
+      !busy
+    ) {
+      el("activeProfile").textContent =
+        "Active profile · " + next.activeProfile;
+      if (!dirty) profile();
+      else
+        el("saved").textContent =
+          "Active profile changed. Reload saved before editing again.";
+    }
     if (++ticks % 5 === 0) readHistory();
   } catch (e) {
     canWrite = false;
@@ -295,13 +325,18 @@ async function put(field, value, out) {
         " · " +
         field +
         " → " +
-        (field === "profile"
-          ? value.enabled && value.entries.some((e) => e.action === "start")
-            ? "enable scheduled ignition"
-            : "save profile"
-          : field === "targetTemperature"
-            ? Math.round(value - 273.15) + " °C"
-            : value) +
+        (field === "profiles"
+          ? value.action +
+            " " +
+            value.name +
+            " (scheduled ignition and shutdown may change)"
+          : field === "profile"
+            ? value.enabled && value.entries.some((e) => e.action === "start")
+              ? "enable scheduled ignition"
+              : "save profile"
+            : field === "targetTemperature"
+              ? Math.round(value - 273.15) + " °C"
+              : value) +
         "? This can change heating.",
     )
   )
@@ -342,11 +377,22 @@ async function put(field, value, out) {
       return;
     }
     if (field === "profile") await profile();
+    if (field === "profiles")
+      await profile(value.action === "delete" ? null : value.name);
     if (id !== selected) return;
     out.textContent =
       id +
       " · " +
-      (field === "profile" ? "Profile saved" : "Verified " + field);
+      (field === "profiles"
+        ? {
+            create: "Profile created",
+            activate: "Profile activated",
+            delete: "Profile deleted",
+            save: "Profile saved",
+          }[value.action]
+        : field === "profile"
+          ? "Profile saved"
+          : "Verified " + field);
   } catch (e) {
     if (id !== selected) return;
     out.textContent =
@@ -354,7 +400,7 @@ async function put(field, value, out) {
         ? value.action === "configure"
           ? "Settings not confirmed. Reload before editing."
           : "Unconfirmed. Check the physical heater now."
-        : field === "profile" && e.status === 409
+        : ["profile", "profiles"].includes(field) && e.status === 409
           ? "Profile changed. Reload saved before editing again."
           : e.message + " · Check the reported state before retrying.";
   } finally {
@@ -451,7 +497,7 @@ function readInstant(input) {
 zoneSelect.onchange = () => {
   const inputs = [
     ...document.querySelectorAll(
-      "#entries .at, #entries .until, #entries .through, #pause",
+      "#editor .at, #editor .until, #editor .through, #pause",
     ),
   ];
   try {
@@ -508,7 +554,7 @@ function row(list, data) {
       f.value = v;
     } else {
       f.required = !(
-        list === "entries" && ["end", "until", "through"].includes(k)
+        list !== "windows" && ["end", "until", "through"].includes(k)
       );
       f.type = ["targetC", "every"].includes(k)
         ? "number"
@@ -546,9 +592,13 @@ function row(list, data) {
     );
   const remove = node("button", "Remove");
   remove.type = "button";
-  remove.onclick = () => r.remove();
+  remove.onclick = () => {
+    dirty = true;
+    r.remove();
+  };
   r.append(remove);
   el(list).append(r);
+  dirty = true;
   return r;
 }
 const week = [0, 1, 2, 3, 4, 5, 6];
@@ -566,30 +616,68 @@ el("runPeriod").onclick = () => {
 };
 el("addWindow").onclick = () =>
   row("windows", { days: week, start: "07:00", end: "12:00" });
-async function profile() {
+el("activateWeekly").onclick = () =>
+  row("calendar", { days: week, time: "07:00" });
+el("activateDate").onclick = () => row("calendar", { at: "" });
+el("activateRepeat").onclick = () =>
+  row("calendar", { at: "", every: 1, unit: "weeks" });
+el("editor").oninput = () => {
+  dirty = true;
+};
+function renderProfile(p, calendar = []) {
+  new Intl.DateTimeFormat("en", { timeZone: p.zone });
+  if (!zones.has(p.zone)) {
+    zones.add(p.zone);
+    zoneSelect.add(new Option(p.zone, p.zone));
+  }
+  profileZone = zoneSelect.value = p.zone;
+  el("enabled").checked = p.enabled;
+  showInstant(el("pause"), p.overrideUntil);
+  for (const k of ["entries", "windows", "calendar"]) {
+    el(k).replaceChildren();
+    (k === "calendar" ? calendar : p[k]).forEach((v) => row(k, v));
+  }
+  spec = p;
+  dirty = false;
+  el("saved").textContent = "Revision " + (library?.revision ?? p.revision);
+  controls();
+}
+function editProfile(name) {
+  const item = library.items.find((i) => i.name === name);
+  editing = name;
+  el("profileChoice").value = name;
+  renderProfile(item.profile, item.calendar);
+}
+async function profile(name = null) {
   const id = selected,
-    version = ++loading;
+    version = ++loading,
+    named = !!device?.activeProfile;
   spec = null;
+  library = null;
   controls();
   try {
-    const p = await get(api + "/" + id + "/profile");
+    const p = await get(api + "/" + id + (named ? "/profiles" : "/profile"));
     if (version !== loading || id !== selected) return;
-    // Keep saved aliases even when the browser lists a different canonical name.
-    new Intl.DateTimeFormat("en", { timeZone: p.zone });
-    if (!zones.has(p.zone)) {
-      zones.add(p.zone);
-      zoneSelect.add(new Option(p.zone, p.zone));
+    el("library").hidden = el("activationSection").hidden = !named;
+    if (named) {
+      library = p;
+      el("profileChoice").replaceChildren(
+        ...p.items.map(
+          (i) =>
+            new Option(
+              i.name + (i.name === p.active ? " (active)" : ""),
+              i.name,
+            ),
+        ),
+      );
+      el("activeProfile").textContent = "Active profile · " + p.active;
+      el("newName").value = "";
+      editProfile(name || p.active);
+      savedTrace(p.items.find((i) => i.name === p.active).profile);
+    } else {
+      renderProfile(p);
+      savedTrace(p);
     }
-    profileZone = zoneSelect.value = p.zone;
-    el("enabled").checked = p.enabled;
-    showInstant(el("pause"), p.overrideUntil);
-    for (const k of ["entries", "windows"]) {
-      el(k).replaceChildren();
-      p[k].forEach((v) => row(k, v));
-    }
-    spec = p;
-    savedTrace(p);
-    el("saved").textContent = "Revision " + p.revision;
   } catch {
     if (version !== loading || id !== selected) return;
     el("plan").textContent = "Saved schedule unavailable";
@@ -597,6 +685,61 @@ async function profile() {
   }
   controls();
 }
+let editing = "";
+el("profileChoice").onchange = () => {
+  if (dirty && !confirm("Discard unsaved changes?")) {
+    el("profileChoice").value = editing;
+    return;
+  }
+  editProfile(el("profileChoice").value);
+};
+function libraryCommand(action, extra = {}) {
+  if (!library) return;
+  put(
+    "profiles",
+    {
+      revision: library.revision,
+      action,
+      name: el("profileChoice").value,
+      ...extra,
+    },
+    el("saved"),
+  );
+}
+el("activateProfile").onclick = () => {
+  if (dirty) {
+    el("saved").textContent = "Save or reload your changes before activating.";
+    return;
+  }
+  libraryCommand("activate");
+};
+el("deleteProfile").onclick = () => {
+  if (confirm("Delete " + editing + " and its activation calendar?"))
+    libraryCommand("delete");
+};
+function createProfile(profile) {
+  const name = el("newName").value.trim();
+  if (
+    !name ||
+    library.items.some((i) => i.name.toLowerCase() === name.toLowerCase())
+  ) {
+    el("saved").textContent = "Choose a unique profile name.";
+    return;
+  }
+  libraryCommand("create", { name, profile, calendar: [] });
+}
+el("newProfile").onclick = () => {
+  if (!dirty || confirm("Discard unsaved changes?"))
+    createProfile({
+      revision: 0,
+      zone: profileZone,
+      enabled: false,
+      entries: [],
+      windows: [],
+      overrideUntil: null,
+    });
+};
+
 el("editor").onsubmit = (e) => {
   e.preventDefault();
   if (!spec) return;
@@ -614,7 +757,7 @@ el("editor").onsubmit = (e) => {
         throw Error("Choose a stop after the start for the dated run.");
     }
     const entries = values("entries");
-    for (const e of entries) {
+    for (const e of [...entries, ...values("calendar")]) {
       if (
         (e.through && Date.parse(e.through) < Date.parse(e.at)) ||
         (e.until && Date.parse(e.until) <= Date.parse(e.at)) ||
@@ -628,23 +771,26 @@ el("editor").onsubmit = (e) => {
       )
         throw Error("This heater does not permit " + e.action + ".");
     }
-    put(
-      "profile",
-      {
-        revision: spec.revision,
-        zone: el("zone").value,
-        enabled: el("enabled").checked,
-        entries,
-        windows: values("windows"),
-        overrideUntil: readInstant(el("pause")),
-      },
-      el("saved"),
-    );
+    const updated = {
+      revision: spec.revision,
+      zone: el("zone").value,
+      enabled: el("enabled").checked,
+      entries,
+      windows: values("windows"),
+      overrideUntil: readInstant(el("pause")),
+    };
+    if (!library) put("profile", updated, el("saved"));
+    else if (e.submitter === el("copyProfile")) createProfile(updated);
+    else
+      libraryCommand("save", {
+        profile: updated,
+        calendar: values("calendar"),
+      });
   } catch (e) {
     el("saved").textContent = e.message;
   }
 };
-el("reload").onclick = profile;
+el("reload").onclick = () => profile();
 function savedTrace(p) {
   const plan = el("plan");
   plan.replaceChildren(
@@ -924,7 +1070,10 @@ function clearSelection(id) {
   resetCycleForm();
   selected = id;
   canWrite = false;
-  device = spec = null;
+  device = spec = library = null;
+  dirty = false;
+  el("library").hidden = el("activationSection").hidden = true;
+  el("calendar").replaceChildren();
   loading++;
   scheduledHistory = [];
   samplesHistory = [];
