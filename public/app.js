@@ -296,7 +296,9 @@ async function put(field, value, out) {
         field +
         " → " +
         (field === "profile"
-          ? "save profile"
+          ? value.enabled && value.entries.some((e) => e.action === "start")
+            ? "enable scheduled ignition"
+            : "save profile"
           : field === "targetTemperature"
             ? Math.round(value - 273.15) + " °C"
             : value) +
@@ -447,7 +449,11 @@ function readInstant(input) {
 }
 
 zoneSelect.onchange = () => {
-  const inputs = [...document.querySelectorAll("#entries .at, #pause")];
+  const inputs = [
+    ...document.querySelectorAll(
+      "#entries .at, #entries .until, #entries .through, #pause",
+    ),
+  ];
   try {
     const instants = inputs.map(readInstant);
     profileZone = zoneSelect.value;
@@ -459,10 +465,20 @@ zoneSelect.onchange = () => {
   }
 };
 
+let editOrder = 0;
 function row(list, data) {
   const r = node("div", "");
   r.className = "entry";
+  r.order = ++editOrder;
+  r.oninput = () => {
+    r.order = ++editOrder;
+  };
+  if (data.every) data = { ...data, through: data.through || "" };
   const fields = {};
+  if (list === "entries" && "targetC" in data) {
+    const endKey = data.days ? "end" : "until";
+    data = { ...data, [endKey]: data[endKey] || "" };
+  }
   for (const [k, v] of Object.entries(data)) {
     const label = node(
       "label",
@@ -472,50 +488,82 @@ function row(list, data) {
         at: "Date and time",
         time: "Time",
         start: "Start",
-        end: "End",
+        end: list === "entries" ? "End (optional)" : "End",
+        until: "End date and time (optional)",
+        action: "Action",
+        every: "Repeat every",
+        unit: "Unit",
+        through: "Repeat through (optional)",
       }[k],
     );
-    const f = node("input", "");
+    const f = node(["action", "unit"].includes(k) ? "select" : "input", "");
     f.className = k;
-    f.required = true;
-    f.type =
-      k === "targetC"
+    if (k === "unit") {
+      for (const unit of ["minutes", "hours", "days", "weeks", "months"])
+        f.add(new Option(unit, unit));
+      f.value = v;
+    } else if (k === "action") {
+      f.add(new Option("Start", "start"));
+      f.add(new Option("Stop", "stop"));
+      f.value = v;
+    } else {
+      f.required = !(
+        list === "entries" && ["end", "until", "through"].includes(k)
+      );
+      f.type = ["targetC", "every"].includes(k)
         ? "number"
         : ["time", "start", "end"].includes(k)
           ? "time"
           : "text";
-    if (k === "at") {
-      f.type = "datetime-local";
-      showInstant(f, v);
-    } else f.value = String(v);
-    if (k === "days") f.pattern = "[0-6](,[0-6])*";
+      if (["at", "until", "through"].includes(k)) {
+        f.type = "datetime-local";
+        showInstant(f, v);
+      } else f.value = String(v);
+      if (k === "days") f.pattern = "[0-6](,[0-6])*";
+    }
+    if (k === "every") {
+      f.min = "1";
+      f.max = "999999";
+    }
     fields[k] = f;
     label.append(f);
     r.append(label);
   }
   r.read = () =>
     Object.fromEntries(
-      Object.entries(fields).map(([k, f]) => [
-        k,
-        k === "days"
-          ? f.value.split(",").map(Number)
-          : k === "targetC"
-            ? f.valueAsNumber
-            : k === "at"
-              ? readInstant(f)
-              : f.value,
-      ]),
+      Object.entries(fields)
+        .filter(([, f]) => f.required || f.value)
+        .map(([k, f]) => [
+          k,
+          k === "days"
+            ? f.value.split(",").map(Number)
+            : ["targetC", "every"].includes(k)
+              ? f.valueAsNumber
+              : ["at", "until", "through"].includes(k)
+                ? readInstant(f)
+                : f.value,
+        ]),
     );
   const remove = node("button", "Remove");
   remove.type = "button";
   remove.onclick = () => r.remove();
   r.append(remove);
   el(list).append(r);
+  return r;
 }
 const week = [0, 1, 2, 3, 4, 5, 6];
 el("add").onclick = () =>
   row("entries", { days: week, time: "07:00", targetC: 20 });
 el("once").onclick = () => row("entries", { at: "", targetC: 20 });
+el("weeklyPower").onclick = () =>
+  row("entries", { days: week, time: "07:00", action: "stop" });
+el("oncePower").onclick = () => row("entries", { at: "", action: "stop" });
+el("repeatPower").onclick = () =>
+  row("entries", { at: "", action: "stop", every: 1, unit: "weeks" });
+el("runPeriod").onclick = () => {
+  const start = row("entries", { at: "", action: "start" });
+  start.stopRow = row("entries", { at: "", action: "stop" });
+};
 el("addWindow").onclick = () =>
   row("windows", { days: week, start: "07:00", end: "12:00" });
 async function profile() {
@@ -552,15 +600,41 @@ async function profile() {
 el("editor").onsubmit = (e) => {
   e.preventDefault();
   if (!spec) return;
-  const values = (k) => [...el(k).children].map((r) => r.read());
+  const values = (k) =>
+    [...el(k).children].sort((a, b) => a.order - b.order).map((r) => r.read());
   try {
+    for (const r of el("entries").children) {
+      if (
+        r.stopRow &&
+        (!r.stopRow.isConnected ||
+          r.read().action !== "start" ||
+          r.stopRow.read().action !== "stop" ||
+          Date.parse(r.stopRow.read().at) <= Date.parse(r.read().at))
+      )
+        throw Error("Choose a stop after the start for the dated run.");
+    }
+    const entries = values("entries");
+    for (const e of entries) {
+      if (
+        (e.through && Date.parse(e.through) < Date.parse(e.at)) ||
+        (e.until && Date.parse(e.until) <= Date.parse(e.at)) ||
+        (e.end && e.end === e.time)
+      )
+        throw Error("Choose a valid end after the start.");
+      if (
+        e.action &&
+        el("enabled").checked &&
+        !device.capabilities.operations.includes(e.action)
+      )
+        throw Error("This heater does not permit " + e.action + ".");
+    }
     put(
       "profile",
       {
         revision: spec.revision,
         zone: el("zone").value,
         enabled: el("enabled").checked,
-        entries: values("entries"),
+        entries,
         windows: values("windows"),
         overrideUntil: readInstant(el("pause")),
       },
@@ -587,7 +661,10 @@ function savedTrace(p) {
     return;
   }
   plan.append(
-    node("small", "Planned targets only. Check recent commands for execution."),
+    node(
+      "small",
+      "Planned settings only. Check recent commands for execution.",
+    ),
   );
   if (p.overrideUntil && Date.parse(p.overrideUntil) > Date.now())
     plan.append(
@@ -601,8 +678,27 @@ function savedTrace(p) {
     plan.append(
       node("p", "Schedule windows apply. Changes outside them are skipped."),
     );
+  const label = (e) =>
+    e.action ? (e.action === "start" ? "Start" : "Stop") : e.targetC + " °C";
+  const date = (t) => wallTime(Date.parse(t), p.zone).replace("T", " ");
+  const periods = p.entries.filter((e) => e.days && (e.action || e.end));
+  if (periods.length) plan.append(node("h4", "Weekly periods and power"));
+  for (const e of periods)
+    plan.append(
+      node(
+        "div",
+        e.days
+          .map((i) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i])
+          .join(", ") +
+          " · " +
+          e.time +
+          (e.end ? " – " + e.end + (e.end < e.time ? " (+1 day)" : "") : "") +
+          " · " +
+          label(e),
+      ),
+    );
   const weekly = p.entries
-    .filter((e) => e.days)
+    .filter((e) => e.days && !e.action && !e.end)
     .sort((a, b) => a.time.localeCompare(b.time));
   const groups = new Map();
   for (const day of week) {
@@ -646,23 +742,25 @@ function savedTrace(p) {
   const once = p.entries
     .filter((e) => e.at)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  if (once.length) plan.append(node("h4", "One-time changes"));
+  if (once.length) plan.append(node("h4", "Dated changes"));
   for (const e of once)
     plan.append(
       node(
         "div",
-        wallTime(Date.parse(e.at), p.zone).replace("T", " ") +
+        date(e.at) +
+          (e.until ? " – " + date(e.until) : "") +
           " · " +
-          e.targetC +
-          " °C",
+          label(e) +
+          (e.every
+            ? " · Every " +
+              (e.every === 1 ? e.unit.slice(0, -1) : e.every + " " + e.unit) +
+              (e.through ? " through " + date(e.through) : "")
+            : ""),
       ),
     );
 }
 function scheduledCommand(d) {
-  return (
-    d.operation === "setTargetC" &&
-    d.requestId?.startsWith("sched_" + selected + "_")
-  );
+  return d.requestId?.startsWith("sched_" + selected + "_");
 }
 function commandTime(d) {
   // A missed command can be recorded hours after its scheduled time.
@@ -769,6 +867,7 @@ async function readHistory() {
       .filter(
         (e) =>
           e.type === "command" &&
+          e.data.operation === "setTargetC" &&
           scheduledCommand(e.data) &&
           e.data.status !== "pending",
       )

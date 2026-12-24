@@ -173,6 +173,7 @@ try {
     await page.getByText(warning).waitFor();
   }
   await at.fill("2024-07-01T21:15");
+  await page.fill(".until", "2024-07-02T00:15");
   await page.fill("#pause", "2024-01-12T06:30");
   await page.selectOption("#zone", "UTC");
   assert.equal(await at.inputValue(), "2024-07-02T01:15");
@@ -202,20 +203,38 @@ try {
   // A concurrent editor changes the profile between our read and save.
   const latest = await (await fetch(url, { headers })).json();
   assert.equal(latest.zone, "America/Vancouver");
+  assert.equal(latest.entries[1].until, "2024-07-02T04:15:00.000Z");
   assert.equal(latest.entries[1].at, "2024-07-02T01:15:00.000Z");
   assert.equal(latest.overrideUntil, "2024-01-12T11:30:00.000Z");
   assert.equal(await at.inputValue(), "2024-07-01T18:15");
   assert.equal(await page.inputValue("#pause"), "2024-01-12T03:30");
+  await page.click("#repeatPower");
+  await page.locator(".at").last().fill("2027-02-15T09:00");
+  await page.selectOption(".unit", "months");
+  await page.fill(".through", "2027-09-15T12:00");
+  await page.click("#runPeriod");
+  await page.locator(".at").nth(2).fill("2027-02-16T09:00");
+  await page.locator(".at").nth(3).fill("2027-02-16T12:00");
+  await page.click("#weeklyPower");
+  await page.locator(".time").last().fill("18:00");
+  await page.locator(".end").first().fill("11:00");
+  await page.click("#profile button:not([type])");
+  await plan.getByText(/Every month/).waitFor();
+  const saved = await (await fetch(url, { headers })).json();
+  assert.equal(saved.entries.find((e) => e.every).unit, "months");
+  assert.equal(saved.entries.find((e) => e.end).end, "11:00");
+  assert.equal(saved.entries.filter((e) => e.action).length, 4);
+  assert.equal(saved.entries.filter((e) => e.action === "start").length, 1);
   const other = await fetch(url, {
     method: "PUT",
     headers,
-    body: JSON.stringify({ ...latest, entries: [] }),
+    body: JSON.stringify({ ...saved, entries: [] }),
   });
   assert.equal(other.status, 200);
   await page.click("#profile button:not([type])");
   await page.getByText(/Profile changed/).waitFor();
   await page.click("#reload");
-  await page.getByText("Revision 2").waitFor();
+  await page.getByText("Revision " + (saved.revision + 1)).waitFor();
   assert.equal(await page.locator("#entries .entry").count(), 0);
   await page.waitForSelector("canvas");
   await plan.getByText("No saved changes").waitFor();
