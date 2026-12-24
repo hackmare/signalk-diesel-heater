@@ -1,0 +1,46 @@
+name: Signal K compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: signalk-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  compatibility:
+    uses: SignalK/signalk-server/.github/workflows/plugin-ci.yml@57e9dc5058a57449a9b904630bc45685e93e866c
+    with:
+      platforms: '["linux","linux-arm64","macos","windows"]'
+      node-versions: '["22","24","26"]'
+      format-check-command: npm run format:check
+      coverage-command: npm run coverage
+      enable-signalk-integration: true
+      signalk-server-versions: '["latest"]'
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: hackmare/diesel-heater-controller
+          ref: b1557d01f9c34bbe35f1248a65dcf0ec1d2cfd90
+          path: diesel-heater-controller
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./diesel-heater-controller
+      - run: npm ci --ignore-scripts
+        working-directory: plugin
+      - run: npm run test:browser
+        working-directory: plugin

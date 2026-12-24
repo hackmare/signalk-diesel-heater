@@ -1,0 +1,111 @@
+# Diesel heater interface
+
+## Vessel paths
+
+The plugin publishes custom paths below `environment.heaters.{id}` on
+`vessels.self`. Replace `{id}` with the controller's logical ID, for example
+`demo`. Use separate IDs for separate heaters. Names use lowercase letters,
+digits and underscores, start with a letter and contain at most 48 characters.
+They do not expose radio addresses.
+
+| Suffix | Signal K value | PUT value when available |
+| --- | --- | --- |
+| `connected` | Boolean indicating a fresh heater connection | Read only |
+| `lastObserved` | ISO observation time, retained when disconnected | Read only |
+| `ambientTemperature` | Sensor temperature in K | Read only |
+| `targetTemperature` | Thermostat target in K | Kelvin equivalent of whole degrees Celsius |
+| `bodyTemperature` | Heater body temperature in K | Read only |
+| `supplyVoltage` | Device supply voltage in V | Read only |
+| `gear` | Integer power level | Integer within the reported range in running gear mode |
+| `state` | Operating phase such as off, starting, running, cooling or fault | Read only |
+| `mode` | Reported control mode | `thermostat` or `gear` while running |
+| `autoStartStop` | Factory automatic cycling flag | Boolean in thermostat mode |
+| `fault` | Device fault code when reported | Read only |
+
+On servers supporting `setDefaultMetadata`, the plugin suggests labels,
+descriptions and SI units once per device per plugin session. Existing
+operator preferences take precedence. On older servers the paths still work.
+
+Unknown values are null. On link loss the plugin publishes false for
+`connected`, retains the last observation timestamp and clears the other
+vessel values to null. A heater fault or lost link raises a visual alert on
+`notifications.environment.heaters.{id}`. The plugin sends null there when
+the condition clears. A disconnected device can retain cached measurements
+in the plugin HTTP response. Check freshness before displaying them.
+
+## Read routes
+
+Use the Signal K server's authenticated session and plugin access permissions.
+The controller secret stays on the server. The base path is
+`/plugins/signalk-diesel-heater`. Paths in this table are relative to it.
+
+| GET route | Response |
+| --- | --- |
+| `/heaters` | Controller stream health, plugin write setting and cached heater snapshots |
+| `/heaters/{id}/history` | Up to 900 events, oldest first. Includes observations, command records and saved profiles. |
+| `/heaters/{id}/profile` | Current profile with its revision |
+
+The server exposes the OpenAPI document at
+`/skServer/openapi/plugins/signalk-diesel-heater`. The two per-device
+routes return 404 for an unknown ID and 503 on controller request failure.
+Cached snapshots use Celsius and volts. See the [example](example.json).
+Check both `healthy` and the individual `connected` flag. A true `writable`
+flag alone does not guarantee a command is allowed.
+
+## Signal K actions
+
+PUT requests use the server's standard vessel API, separate from the GET
+routes. For example, after verifying that `demo` is a simulator, request 19°C
+with `PUT /signalk/v1/api/vessels/self/environment/heaters/demo/targetTemperature`
+and JSON body
+
+```json
+{"value":292.15}
+```
+
+Additional action-only suffixes are `start` and `stop` (each takes true)
+and `profile` (a complete profile object). An action can return PENDING.
+Follow its request URL until COMPLETED and check statusCode. A 200 result
+means a verified setting or a stored profile. A start may still be starting
+and a stop may still be cooling. Invalid temperature encoding returns 400.
+Disabled device commands return 403. A disconnected device can return 503.
+A controller rejection or stale profile revision returns 409. An unverified
+result or controller request failure can return 502. Never automatically
+repeat a request whose outcome is uncertain.
+
+## Example profile
+
+For a new simulator with revision 0, the following is a full PUT body for
+the `profile` action. It saves a disabled weekday schedule. Profile
+temperatures use whole degrees Celsius. Use the latest revision from the
+profile GET for subsequent saves.
+
+```json
+{
+  "value": {
+    "revision": 0,
+    "enabled": false,
+    "zone": "America/Vancouver",
+    "entries": [
+      {"days":[0,1,2,3,4],"time":"06:00","targetC":18},
+      {"days":[0,1,2,3,4],"time":"08:00","targetC":21}
+    ],
+    "windows": [],
+    "overrideUntil": null
+  }
+}
+```
+
+Days run from Monday 0 to Sunday 6. Weekly entries use local HH:MM.
+A one-time entry uses `at` with an explicit UTC offset and `targetC`.
+An override pauses scheduled changes until its timestamp. A manual target
+change leaves future entries intact. Windows use days, start and end,
+can cross midnight and must not overlap. Empty windows allow all times.
+The controller has 60 seconds to submit each eligible change. A schedule
+does not program factory timers or enforce rest periods.
+
+### Heater identity
+
+Each snapshot in the plugin's `GET /heaters` response may include a
+`displayName` from plugin settings. Always address a heater by its stable
+`heaterId`. A label may be shared by several heaters or change over time.

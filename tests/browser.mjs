@@ -1,0 +1,216 @@
+// Integration test with an actual controller process and a small Signal K host stub.
+import { chromium } from "playwright-core";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import plugin from "../dist/index.js";
+import { setTimeout as delay } from "node:timers/promises";
+
+const tmp = mkdtempSync(tmpdir() + "/heaters-");
+const reserve = createServer();
+reserve.listen(0, "127.0.0.1");
+await once(reserve, "listening");
+const port = reserve.address().port;
+await new Promise((done) => reserve.close(done));
+process.env.DIESEL_HEATER_TOKEN = randomUUID();
+writeFileSync(
+  tmp + "/test.json",
+  JSON.stringify({
+    token: process.env.DIESEL_HEATER_TOKEN,
+    port,
+    database: tmp + "/test.sqlite",
+    heaters: {
+      first: { connector: "simulator" },
+      second: { connector: "simulator" },
+      ...Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [
+          "other_" + i,
+          { connector: "simulator" },
+        ]),
+      ),
+    },
+  }),
+  { mode: 0o600 },
+);
+const proc = spawn(
+  "python3",
+  ["-m", "diesel_heater_controller", "serve", tmp + "/test.json"],
+  { cwd: "../diesel-heater-controller", stdio: "inherit" },
+);
+const routes = new Map(),
+  actions = new Map();
+const p = plugin({
+  handleMessage() {},
+  registerPutHandler(_, path, fn) {
+    actions.set(path, fn);
+  },
+  setPluginStatus() {},
+  setPluginError(msg) {
+    console.log(msg);
+  },
+});
+p.registerWithRouter({ get: (path, fn) => routes.set(path, fn) });
+const pending = new Map();
+const host = createServer(async (req, res) => {
+  const path = req.url;
+  if (["/", "/app.js", "/style.css"].includes(path)) {
+    res.setHeader(
+      "Content-Type",
+      path === "/"
+        ? "text/html"
+        : path.endsWith(".js")
+          ? "text/javascript"
+          : "text/css",
+    );
+    return res.end(
+      readFileSync("public" + (path === "/" ? "/index.html" : path)),
+    );
+  }
+  const reply = (data) => res.end(JSON.stringify(data));
+  if (path.startsWith("/plugins/")) {
+    const route = path.slice("/plugins/signalk-diesel-heater".length);
+    const id = route.split("/")[2];
+    return routes.get(id ? route.replace("/" + id + "/", "/:id/") : route)(
+      { params: { id } },
+      {
+        status(code) {
+          res.statusCode = code;
+          return { json: reply };
+        },
+      },
+    );
+  }
+  if (pending.has(path)) return reply(pending.get(path));
+  if (req.method === "PUT") {
+    const href = "/signalk/v1/requests/" + randomUUID();
+    const key = path.split("/self/")[1].split("/").join(".");
+    let body = "";
+    for await (const part of req) body += part;
+    const result = actions.get(key)(
+      "vessels.self",
+      key,
+      JSON.parse(body).value,
+      (done) => pending.set(href, done),
+    );
+    if (result.state === "PENDING") {
+      res.statusCode = 202;
+      pending.set(href, result);
+      reply({ ...result, href });
+    } else reply(result);
+    return;
+  }
+  res.writeHead(404).end();
+});
+let browser;
+try {
+  host.listen(0, "127.0.0.1");
+  await once(host, "listening");
+  const url = "http://127.0.0.1:" + port + "/v1/heaters/second/profile";
+  const headers = {
+    Authorization: "Bearer " + process.env.DIESEL_HEATER_TOKEN,
+    "Content-Type": "application/json",
+  };
+  for (let i = 0; i < 100; i++) {
+    if (proc.exitCode !== null) throw Error("Simulator exited");
+    const ready = await fetch(url, { headers }).catch(() => null);
+    if (ready?.ok) {
+      await ready.json();
+      break;
+    }
+    if (i === 99) throw Error("Simulator did not start");
+    await delay(100);
+  }
+  p.start({
+    port,
+    allowControl: true,
+    heaterNames: [{ heaterId: "second", name: "Aft cabin" }],
+  });
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => {
+    console.error(e);
+    errors.push(e);
+  });
+  page.setDefaultTimeout(12000);
+  await page.goto("http://127.0.0.1:" + host.address().port);
+  await page.getByText(/Simulator · Controls available/).waitFor();
+  assert.equal(await page.locator("#device option").count(), 12);
+  assert.equal(
+    await page.locator("#device option[value=second]").textContent(),
+    "Aft cabin (second)",
+  );
+  await page.selectOption("#device", "second");
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#device").value === "second" &&
+      !document.querySelector("#actions").disabled,
+  );
+  await page.fill("#temperature", "21");
+  await page.click("[data-op=targetTemperature]");
+  await page.getByText(/second · Verified/).waitFor();
+  await page.getByText("21 °C", { exact: true }).waitFor();
+  await page.click("#add");
+  await page.click("#profile button:not([type])");
+  await page.getByText("Profile saved").waitFor();
+  await page.reload();
+  await page.getByText("18 °C", { exact: true }).waitFor();
+  await page.selectOption("#device", "second");
+  await page.getByText("Revision 1").waitFor();
+  await page.getByText("21 °C", { exact: true }).waitFor();
+  // A concurrent editor changes the profile between our read and save.
+  const latest = await (await fetch(url, { headers })).json();
+  const other = await fetch(url, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ ...latest, entries: [] }),
+  });
+  assert.equal(other.status, 200);
+  await page.click("#profile button:not([type])");
+  await page.getByText(/Profile changed/).waitFor();
+  await page.click("#reload");
+  await page.getByText("Revision 2").waitFor();
+  assert.equal(await page.locator("#entries .entry").count(), 0);
+  await page.waitForSelector("canvas");
+  for (const width of [375, 1200]) {
+    await page.setViewportSize({ width, height: 850 });
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page.route(
+    "**/plugins/signalk-diesel-heater/heaters",
+    async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      state.heaters = state.heaters.filter((d) => d.heaterId !== "second");
+      await route.fulfill({ response, json: state });
+    },
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#device").value === "" &&
+      document.querySelector("#actions").disabled,
+  );
+  assert.equal(await page.locator("#measurements").textContent(), "");
+  assert.equal(await page.locator("#zone").isDisabled(), true);
+  assert.deepEqual(errors, []);
+  console.log("Twelve-device browser integration passed");
+} finally {
+  await browser?.close();
+  p.stop();
+  host.closeAllConnections();
+  host.close();
+  if (proc.exitCode === null && proc.signalCode === null) {
+    const exited = once(proc, "exit");
+    proc.kill();
+    await exited;
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}

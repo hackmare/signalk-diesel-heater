@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Diesel heaters</title>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="#103246"/>
+  <path fill="#ffac55" d="M127 32c8 55-56 64-48 111 4 22 22 37 49 37s51-19 51-51c0-19-9-36-19-46-2 17-10 23-16 26 9-29 2-59-17-77Z"/>
+  <path fill="#fff5d6" d="M129 114c-1 18-22 24-22 41a22 22 0 0 0 44 0c0-13-11-29-22-41Z"/>
+  <path d="M46 201q20-15 41 0t41 0 41 0 41 0" stroke="#65dfd4" stroke-width="13" fill="none" stroke-linecap="round"/>
+</svg>
