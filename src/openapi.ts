@@ -136,6 +136,30 @@ export function getOpenApi() {
             targetC: measurement("Thermostat target in °C"),
             bodyC: measurement("Heater body temperature in °C"),
             supplyV: measurement("Heater supply in volts"),
+            maintenance: {
+              type: "object",
+              properties: {
+                runningSeconds: { type: "integer", minimum: 0 },
+                trackingSince: stamp,
+                lastCleanedAt: { ...stamp, nullable: true },
+                startedAt: stamp,
+                phase: {
+                  type: "string",
+                  enum: [
+                    "idle",
+                    "starting",
+                    "running",
+                    "restoring",
+                    "finished",
+                    "check",
+                  ],
+                },
+                remainingSeconds: { type: "integer", nullable: true },
+                revision: { type: "integer" },
+                previousGear: { type: "integer" },
+                minutes: { type: "integer" },
+              },
+            },
             capabilities: {
               type: "object",
               properties: {
@@ -149,11 +173,14 @@ export function getOpenApi() {
         },
         Event: row({
           sequence: { type: "integer" },
-          type: { type: "string", enum: ["snapshot", "command", "profile"] },
+          type: {
+            type: "string",
+            enum: ["snapshot", "command", "profile", "maintenance"],
+          },
           data: {
             type: "object",
             description:
-              "Snapshot, command record or profile according to the event type.",
+              "Snapshot, command record, maintenance or profile according to the event type.",
           },
         }),
         Profile: row({

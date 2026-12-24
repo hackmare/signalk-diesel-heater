@@ -29,6 +29,7 @@ async function get(url, opts = {}) {
   return res.json();
 }
 function controls() {
+  cycleControls();
   el("actions").disabled = busy || !canWrite;
   el("profile").disabled = busy || !canWrite || !spec;
   el("device").disabled = busy;
@@ -48,6 +49,109 @@ function controls() {
       (key === "gear" && device.mode !== "gear") ||
       (key === "targetTemperature" && device.mode === "gear");
   }
+}
+function resetCycleForm() {
+  el("attended").checked = false;
+  el("minutes").value = "";
+  el("cycleResult").textContent = "";
+}
+
+function cycleControls() {
+  const d = device,
+    m = d?.maintenance;
+  const idle = m?.phase === "idle";
+  if (!canWrite || !idle) el("attended").checked = false;
+  const eligible =
+    d?.state === "running" &&
+    d.mode === "gear" &&
+    d.gear >= 1 &&
+    d.gear < 10 &&
+    d.fault == null &&
+    d.capabilities.gearRange?.[1] === 10 &&
+    d.capabilities.operations.includes("setGear");
+  el("cycle").disabled = busy || !canWrite || !m;
+  el("beginOptions").hidden = el("begin").hidden = !idle;
+  el("begin").disabled =
+    !eligible || !el("attended").checked || !el("minutes").validity.valid;
+  el("end").hidden = m?.phase !== "running";
+  el("complete").hidden = m?.phase !== "finished";
+  el("dismiss").hidden = !["check", "finished"].includes(m?.phase);
+  if (!m) {
+    el("runtime").textContent = d
+      ? "Update the controller to track maintenance."
+      : "Waiting for heater…";
+    el("cleaned").textContent = el("cycleState").textContent = "";
+    return;
+  }
+  const secs = m.runningSeconds;
+  el("runtime").textContent =
+    Math.floor(secs / 3600) +
+    " h " +
+    Math.floor((secs % 3600) / 60) +
+    " min " +
+    (m.lastCleanedAt ? "since confirmed cleaning" : "since tracking began");
+  el("cleaned").textContent =
+    (m.lastCleanedAt
+      ? "Last confirmed cleaning · "
+      : "No cleaning recorded · Tracking since ") +
+    new Date(m.lastCleanedAt || m.trackingSince).toLocaleString() +
+    " · Observed running time only";
+  const warn =
+    m.phase === "check" ||
+    (!idle && (!d.connected || el("link").textContent.startsWith("Offline")));
+  el("cycleState").classList.toggle("caution", warn);
+  el("cycleState").textContent = warn
+    ? "Check the physical heater now. HH10 may still be active. Lower power locally if needed."
+    : {
+        idle: eligible
+          ? "Ready · Return to gear " + d.gear
+          : "Requires a running heater in gear 1–9 with HH10 control.",
+        starting: "Waiting for HH10 confirmation…",
+        running:
+          "HH10 · " +
+          Math.floor(m.remainingSeconds / 60) +
+          " min " +
+          (m.remainingSeconds % 60) +
+          " s remaining · Return to gear " +
+          m.previousGear,
+        restoring: "Verifying return to gear " + m.previousGear + "…",
+        finished:
+          "Gear " +
+          m.previousGear +
+          " restored. Confirm only if you supervised the complete run.",
+      }[m.phase];
+}
+el("minutes").oninput = el("attended").onchange = cycleControls;
+for (const action of ["begin", "end", "complete", "dismiss"]) {
+  el(action).onclick = () => {
+    if (!canWrite || busy || !device?.maintenance) return;
+    const value = {
+      action,
+      revision: device.maintenance.revision,
+      onSite: true,
+    };
+    if (action === "begin") {
+      if (!el("attended").checked || !el("minutes").reportValidity()) return;
+      value.minutes = el("minutes").valueAsNumber;
+      value.previousGear = device.gear;
+      value.observedAt = device.observedAt;
+    }
+    const message = {
+      begin:
+        "Do not run remotely. Stay beside the heater. Run HH10 for " +
+        value.minutes +
+        " min, then request gear " +
+        value.previousGear +
+        "? If the connection fails, lower the gear locally.",
+      complete:
+        "I supervised this whole run and confirmed the heater left HH10. Reset observed running hours?",
+      dismiss:
+        "I checked the physical heater and confirmed it left HH10. Keep the existing hours and clear this record?",
+    }[action];
+    if (message && !confirm(selected + " · " + message)) return;
+    resetCycleForm();
+    put("maintenance", value, el("cycleResult"));
+  };
 }
 function display() {
   const d = device;
@@ -120,6 +224,7 @@ async function put(field, value, out) {
   if (!canWrite || busy || device?.heaterId !== selected) return;
   const id = selected;
   if (
+    field !== "maintenance" &&
     !device.capabilities.simulated &&
     !confirm(
       id +
@@ -163,6 +268,10 @@ async function put(field, value, out) {
         status: r.statusCode,
       });
     if (id !== selected) return;
+    if (field === "maintenance") {
+      out.textContent = "";
+      return;
+    }
     if (field === "profile") await profile();
     if (id !== selected) return;
     out.textContent =
@@ -172,9 +281,11 @@ async function put(field, value, out) {
   } catch (e) {
     if (id !== selected) return;
     out.textContent =
-      field === "profile" && e.status === 409
-        ? "Profile changed. Reload saved before editing again."
-        : e.message + " · Check the reported state before retrying.";
+      field === "maintenance"
+        ? "Unconfirmed. Check the physical heater now."
+        : field === "profile" && e.status === 409
+          ? "Profile changed. Reload saved before editing again."
+          : e.message + " · Check the reported state before retrying.";
   } finally {
     busy = false;
     controls();
@@ -498,6 +609,7 @@ function load() {
   readHistory();
 }
 function clearSelection(id) {
+  resetCycleForm();
   selected = id;
   canWrite = false;
   device = spec = null;

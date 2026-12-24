@@ -109,3 +109,17 @@ does not program factory timers or enforce rest periods.
 Each snapshot in the plugin's `GET /heaters` response may include a
 `displayName` from plugin settings. Always address a heater by its stable
 `heaterId`. A label may be shared by several heaters or change over time.
+
+## Manual cleaning
+
+The dashboard reads `maintenance` from per-heater snapshots. Older controllers
+leave the panel unavailable. Under `environment.heaters.<id>`, `observedRunTime`
+is measured in seconds, `lastCleaned` is the operator confirmation timestamp
+or null, and `cleaningPhase` is idle, starting, running, restoring, finished or
+check. A check phase raises a Signal K notification requiring local attention.
+
+**Do not run remotely.** The authorized Signal K PUT action `maintenance`
+forwards the controller maintenance request. All actions require the latest
+maintenance revision and explicit on-site acknowledgement. Begin also requires
+a fresh observation timestamp, previous gear and whole minutes. The controller
+handles timing and readback. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).

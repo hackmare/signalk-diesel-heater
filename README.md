@@ -82,3 +82,25 @@ the field and enter the exact time in UTC. Save the profile to apply edits.
 [Report an issue](https://github.com/hackmare/signalk-diesel-heater/issues)
 with software versions, a simulator reproduction and redacted errors.
 Omit tokens, device addresses, passwords and private telemetry.
+
+## Supervised manual cleaning
+
+**Do not run remotely. Stay beside the physical heater controller throughout.**
+If communications or the Pi fail, HH10 can remain active. Be ready to lower
+power locally. The presence checkbox is an acknowledgement, not a location check.
+
+This feature runs ordinary maximum power. It does not activate a manufacturer
+cleaning program or verify removal of deposits. Check the model manual first.
+Use an updated controller with maintenance support, authorized Signal K controls
+and permission to set gear. Start from a running heater in gear 1–9. Enter
+1–20 whole minutes, acknowledge your presence and confirm the heater and gear.
+The range is a software limit. No duration is selected by default.
+
+The Pi requests the previous gear on early end or timer expiry. Verify the
+physical panel. Return to thermostat mode manually if desired. Gear mode
+can prevent scheduled temperature changes. Check the panel immediately
+if the run is interrupted. Only confirm cleaning after supervising the full
+run and verifying return. Early end or dismissal retains the hours.
+
+Each heater tracks observed running hours from the start of tracking or last
+confirmation, excluding gaps and offline time. Keep heater IDs stable.

@@ -2,9 +2,24 @@
 export type PathInfo = {
   displayName: string;
   description: string;
-  units?: "K" | "V";
+  units?: "K" | "V" | "s";
 };
 export const metadata = {
+  observedRunTime: {
+    displayName: "Observed runtime",
+    description:
+      "Running seconds since confirmed cleaning or start of tracking, excluding gaps.",
+    units: "s",
+  },
+  lastCleaned: {
+    displayName: "Last cleaning",
+    description: "Time of last operator-confirmed maintenance.",
+  },
+  cleaningPhase: {
+    displayName: "Manual cleaning",
+    description:
+      "Supervised HH10 cycle status. Check requires local intervention.",
+  },
   connected: {
     displayName: "Connected",
     description: "Whether the controller has a fresh heater connection.",

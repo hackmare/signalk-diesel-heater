@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add supervised manual HH10 runs, an on-site warning and persistent observed
+  operating hours per heater with a maintenance-capable controller.
+
 - Choose Local or a named time zone once per heater profile. One-time changes
   and pauses now use date and time pickers in that zone.
 

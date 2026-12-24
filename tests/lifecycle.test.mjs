@@ -268,23 +268,25 @@ test("default metadata describes every published heater field once per device", 
       return false; // The server may already have an operator preference.
     },
   });
-  await until(() => calls.size === 11);
+  await until(() => calls.size === 14);
   for (const { path } of deltas[0].delta.updates[0].values.filter((v) =>
     v.path.startsWith(prefix),
   )) {
     const [meta] = calls.get(path);
     assert.ok(meta.displayName.includes("demo"));
     assert.ok(meta.description.length);
-    const units = path.endsWith("Temperature")
-      ? "K"
-      : path.endsWith("Voltage")
-        ? "V"
-        : undefined;
+    const units = path.endsWith("RunTime")
+      ? "s"
+      : path.endsWith("Temperature")
+        ? "K"
+        : path.endsWith("Voltage")
+          ? "V"
+          : undefined;
     assert.equal(meta.units, units);
   }
   send(1, demo);
   send(2, { ...demo, heaterId: "aft" });
-  await until(() => calls.size === 22);
+  await until(() => calls.size === 28);
   assert.ok(
     calls.get("environment.heaters.aft.state")[0].displayName.includes("aft"),
   );

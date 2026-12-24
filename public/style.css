@@ -137,3 +137,12 @@ output,
 #zone {
   width: min(100%, 19rem);
 }
+.caution {
+  padding: 12px;
+  color: #ffda9a;
+  border-left: 4px solid #ffb549;
+  background: #392c1e;
+}
+#cycle [hidden] {
+  display: none;
+}
