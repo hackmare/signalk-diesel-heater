@@ -46,6 +46,18 @@ editor saved first, use **Reload saved** and reconcile the edits. A saved
 profile confirms storage only. Check the command result and the heater's
 reported target after the due time.
 
+## Schedule times
+
+Choose one time zone per heater profile. **Local** saves the named zone of
+the browser device. Travelling with your phone does not change a saved schedule.
+Choose the boat’s zone explicitly when setting up a profile from elsewhere.
+
+Use the date and time picker for one-time changes and **Pause until**.
+Changing the zone converts these times to keep the same instant. Weekly
+changes and windows keep their clock times in the new zone. If a new time
+is skipped or repeated during a clock change, choose another time or clear
+the field and enter the exact time in UTC. Save the profile to apply edits.
+
 ## Before using physical controls
 
 - Restrict Signal K access to trusted operators. The control switch applies

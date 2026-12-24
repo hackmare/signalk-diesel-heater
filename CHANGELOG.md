@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Choose Local or a named time zone once per heater profile. One-time changes
+  and pauses now use date and time pickers in that zone.
+
 ## 0.1.0
 
 Initial release of the Signal K plugin. The controller and Bluetooth connector are installed separately.

@@ -129,3 +129,11 @@ output,
 #log {
   padding-left: 20px;
 }
+#profile label,
+#profile .entry {
+  min-width: 0;
+  max-width: 100%;
+}
+#zone {
+  width: min(100%, 19rem);
+}

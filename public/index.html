@@ -61,18 +61,16 @@
       <form id="editor">
         <fieldset id="profile" disabled>
           <div>
-            <label
-              >Time zone<input
-                required
-                id="zone"
-                placeholder="America/Vancouver" /></label
+            <label>Time zone<select id="zone" required></select></label
             ><label
               ><input type="checkbox" id="enabled" /> Schedule enabled</label
             >
           </div>
           <p>
-            Weekly times use the selected zone. Day numbers run from Monday (0)
-            to Sunday (6).
+            All times below use this zone. Local uses this device’s zone when
+            you save. Changing zones keeps weekly times and windows on the same
+            clock hours and converts one-time changes and pauses to the new
+            zone. Days run from Monday (0) to Sunday (6).
           </p>
           <div id="entries"></div>
           <button type="button" id="add">Add weekly change</button>
@@ -87,10 +85,7 @@
           <button type="button" id="addWindow">Add window</button>
           <div>
             <label
-              >Pause until (UTC, optional)<input
-                type="datetime-local"
-                step="1"
-                id="pause"
+              >Pause until (optional)<input type="datetime-local" id="pause"
             /></label>
           </div>
           <button>Save profile</button>
