@@ -20,7 +20,7 @@ async function until(check) {
     await wait(15);
   }
 }
-function host(t) {
+function host(t, extra = {}) {
   const old = process.env.DIESEL_HEATER_TOKEN;
   delete process.env.DIESEL_HEATER_TOKEN;
   const deltas = [],
@@ -29,6 +29,7 @@ function host(t) {
     handlers = new Map(),
     routes = new Map();
   const instance = plugin({
+    ...extra,
     setPluginError: (message) => errors.push(message),
     setPluginStatus: (message) => statuses.push(message),
     handleMessage: (id, delta) => deltas.push({ id, delta }),
@@ -60,8 +61,8 @@ function host(t) {
   }
   return { instance, deltas, errors, statuses, handlers, get };
 }
-async function setup(t, writable = false) {
-  const ctx = host(t);
+async function setup(t, writable = false, extra = {}) {
+  const ctx = host(t, extra);
   process.env.DIESEL_HEATER_TOKEN = token;
   const requests = [],
     clients = [];
@@ -242,4 +243,46 @@ test("a sequence gap marks observations stale and resynchronizes from HTTP", asy
     requests.map((r) => r.method),
     ["GET", "GET"],
   );
+});
+
+test("default metadata describes every published heater field once per device", async (t) => {
+  const calls = new Map();
+  const { send, deltas } = await setup(t, false, {
+    async setDefaultMetadata(path, info) {
+      calls.set(path, [...(calls.get(path) || []), info]);
+      return false; // The server may already have an operator preference.
+    },
+  });
+  await until(() => calls.size === 11);
+  for (const { path } of deltas[0].delta.updates[0].values.filter((v) =>
+    v.path.startsWith(prefix),
+  )) {
+    const [meta] = calls.get(path);
+    assert.ok(meta.displayName.includes("demo"));
+    assert.ok(meta.description.length);
+    const units = path.endsWith("Temperature")
+      ? "K"
+      : path.endsWith("Voltage")
+        ? "V"
+        : undefined;
+    assert.equal(meta.units, units);
+  }
+  send(1, demo);
+  send(2, { ...demo, heaterId: "aft" });
+  await until(() => calls.size === 22);
+  assert.ok(
+    calls.get("environment.heaters.aft.state")[0].displayName.includes("aft"),
+  );
+  for (const list of calls.values()) assert.equal(list.length, 1);
+});
+
+test("metadata storage failure does not interrupt the data stream", async (t) => {
+  const { errors, deltas, send } = await setup(t, false, {
+    async setDefaultMetadata() {
+      throw Error("Storage failure");
+    },
+  });
+  await until(() => errors.some((x) => x.includes("metadata")));
+  send(1, demo);
+  await until(() => deltas.length === 2);
 });

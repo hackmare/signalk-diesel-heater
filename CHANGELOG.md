@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-dev.0
+
+Development build. No npm release has been published.
+
+- Add a Signal K API reference, heater path labels and SI units, configuration help, and App Store metadata.
 
 - Display heater temperatures, voltage, operating state and historical readings
   in a Signal K dashboard. Commands are disabled by default.

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import { metadata, type PathInfo } from "./metadata";
+import { getOpenApi } from "./openapi";
 
 type Snapshot = {
   heaterId: string;
@@ -24,6 +26,7 @@ type Put = (
   done: (r: Result) => void,
 ) => Result;
 type App = {
+  setDefaultMetadata?(path: string, value: PathInfo): Promise<boolean>;
   handleMessage(id: string, delta: unknown): void;
   registerPutHandler(context: string, path: string, handler: Put): void;
   setPluginStatus(value: string): void;
@@ -40,7 +43,7 @@ type Router = {
 };
 class RevisionConflict extends Error {}
 const id = "signalk-diesel-heater";
-const fields: Record<string, string> = {
+const fields: Record<string, keyof typeof metadata> = {
   ambientC: "ambientTemperature",
   targetC: "targetTemperature",
   bodyC: "bodyTemperature",
@@ -156,11 +159,32 @@ function plugin(app: App) {
       );
     }
   }
+  // The server persists these defaults. Serialize requests and leave operator overrides intact.
+  let metadataQueue = Promise.resolve();
+  function describe(key: string, prefix: string) {
+    const scope = lifetime;
+    if (!scope || !app.setDefaultMetadata) return;
+    metadataQueue = metadataQueue
+      .then(async () => {
+        for (const [name, info] of Object.entries(metadata)) {
+          if (scope.signal.aborted) return;
+          await app.setDefaultMetadata?.(prefix + name, {
+            ...info,
+            displayName: key + " · " + info.displayName,
+          });
+        }
+      })
+      .catch(() => {
+        if (!scope.signal.aborted)
+          app.setPluginError("Unable to set heater metadata for " + key);
+      });
+  }
   function publish(s: Snapshot) {
     if (!valid(s.heaterId) || s.apiVersion !== 1)
       throw Error("Unexpected snapshot");
     const key = s.heaterId,
       prefix = "environment.heaters." + key + ".";
+    if (!devices.has(key)) describe(key, prefix);
     devices.set(key, s);
     register(key, prefix);
     const values: Array<{ path: string; value: unknown }> = [
@@ -258,14 +282,29 @@ function plugin(app: App) {
   return {
     id,
     name: "Diesel heaters",
-    description: "Local diesel heater controller",
+    description:
+      "Monitor diesel heaters and manage thermostat profiles through the local controller.",
+    getOpenApi,
     schema: {
       type: "object",
+      title: "Diesel heater connection",
+      description:
+        "Run diesel-heater-controller on the same loopback network and set DIESEL_HEATER_TOKEN in the Signal K server environment.",
       properties: {
-        port: { type: "integer", default: 8765, minimum: 1, maximum: 65535 },
+        port: {
+          title: "Local controller port",
+          description:
+            "TCP port of the controller at 127.0.0.1. Match the port in its private configuration.",
+          type: "integer",
+          default: 8765,
+          minimum: 1,
+          maximum: 65535,
+        },
         allowControl: {
           type: "boolean",
-          title: "Enable Signal K PUT controls",
+          title: "Enable heater controls and schedule editing",
+          description:
+            "Allow authorized Signal K clients to request changes. Test with the simulator first. A target change may trigger automatic ignition.",
           default: false,
         },
       },

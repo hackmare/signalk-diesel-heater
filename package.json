@@ -1,15 +1,21 @@
 {
   "name": "signalk-diesel-heater",
   "version": "0.1.0-dev.0",
-  "description": "Signal K adapter and dashboard for the local diesel heater controller",
+  "description": "Monitor diesel heaters, review temperature and voltage history, and edit thermostat schedules in Signal K using a separate local controller.",
   "license": "MIT",
   "main": "dist/index.js",
   "keywords": [
     "signalk-node-server-plugin",
-    "signalk-webapp"
+    "signalk-webapp",
+    "signalk-category-hardware",
+    "signalk-category-instruments",
+    "diesel-heater",
+    "thermostat",
+    "hcalory"
   ],
   "signalk": {
-    "displayName": "Diesel heaters"
+    "displayName": "Diesel heaters",
+    "appIcon": "./public/heater.svg"
   },
   "engines": {
     "node": ">=22.15"
@@ -17,14 +23,15 @@
   "files": [
     "dist",
     "public",
-    "docs"
+    "docs",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test tests/*.test.mjs",
     "prepack": "npm run build",
     "format:check": "prettier --check src tests public",
-    "coverage": "node --experimental-test-coverage --test-coverage-include=dist/index.js --test-coverage-lines=85 --test tests/*.test.mjs",
+    "coverage": "node --experimental-test-coverage --test-coverage-include=dist/*.js --test-coverage-lines=85 --test tests/*.test.mjs",
     "test:browser": "npm run build && node tests/browser.mjs",
     "test:integration": "node --test tests/server.integration.mjs"
   },
@@ -41,5 +48,10 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hackmare/signalk-diesel-heater.git"
+  },
+  "author": "Morgane Oger",
+  "homepage": "https://github.com/hackmare/signalk-diesel-heater#readme",
+  "bugs": {
+    "url": "https://github.com/hackmare/signalk-diesel-heater/issues"
   }
 }

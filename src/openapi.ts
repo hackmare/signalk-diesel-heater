@@ -1,0 +1,178 @@
+// Signal K mounts these read routes below /plugins/<plugin id>.
+// Device commands are separate Signal K actions, never plugin HTTP writes.
+const ref = (name: string) => ({ $ref: "#/components/schemas/" + name });
+const array = (items: object) => ({ type: "array", items });
+const json = (description: string, schema: object) => ({
+  description,
+  content: { "application/json": { schema } },
+});
+const device = {
+  in: "path",
+  name: "id",
+  required: true,
+  description: "Logical heater ID returned by listHeaters",
+  schema: { type: "string", pattern: "^[a-z][a-z0-9_]{0,47}$" },
+};
+const errors = {
+  "404": { description: "Unknown heater ID" },
+  "503": { description: "Local controller unavailable or request failed" },
+};
+const measurement = (description: string) => ({
+  type: "number",
+  nullable: true,
+  description,
+});
+const targetC = {
+  type: "integer",
+  minimum: 0,
+  maximum: 40,
+  description: "Target in degrees Celsius, subject to device limits.",
+};
+const days = {
+  ...array({ type: "integer", minimum: 0, maximum: 6 }),
+  minItems: 1,
+  description: "Monday is 0 and Sunday is 6.",
+};
+const time = { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" };
+const stamp = { type: "string", format: "date-time" };
+function row(properties: Record<string, object>) {
+  return {
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+export function getOpenApi() {
+  return {
+    openapi: "3.0.3",
+    info: {
+      title: "Diesel heaters",
+      version: require("../package.json").version,
+      description:
+        "Read-only plugin routes for authenticated Signal K clients. Temperatures here use Celsius. Signal K vessel temperature paths use kelvin. Use Signal K PUT actions for control.",
+    },
+    paths: {
+      "/heaters": {
+        get: {
+          operationId: "listHeaters",
+          summary: "Read the cached heater list and plugin status",
+          responses: {
+            "200": json(
+              "Check healthy and the individual connected flags before using readings.",
+              row({
+                healthy: {
+                  type: "boolean",
+                  description: "Controller event stream is synchronized.",
+                },
+                writable: {
+                  type: "boolean",
+                  description:
+                    "The operator enabled plugin controls. Per-device permissions still apply.",
+                },
+                heaters: array(ref("Snapshot")),
+              }),
+            ),
+          },
+        },
+      },
+      "/heaters/{id}/history": {
+        get: {
+          operationId: "getHeaterHistory",
+          summary: "Read up to 900 recent events in chronological order",
+          parameters: [device],
+          responses: {
+            "200": json("Events, oldest first", {
+              ...array(ref("Event")),
+              maxItems: 900,
+            }),
+            ...errors,
+          },
+        },
+      },
+      "/heaters/{id}/profile": {
+        get: {
+          operationId: "getHeaterProfile",
+          summary: "Read the current schedule and revision",
+          parameters: [device],
+          responses: {
+            "200": json(
+              "Use this revision when editing the profile.",
+              ref("Profile"),
+            ),
+            ...errors,
+          },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        Snapshot: {
+          type: "object",
+          required: [
+            "apiVersion",
+            "heaterId",
+            "connected",
+            "observedAt",
+            "state",
+            "capabilities",
+          ],
+          properties: {
+            apiVersion: { type: "integer", enum: [1] },
+            heaterId: device.schema,
+            connected: { type: "boolean" },
+            observedAt: { ...stamp, nullable: true },
+            state: { type: "string" },
+            mode: { type: "string", nullable: true },
+            autoStartStop: { type: "boolean", nullable: true },
+            fault: { type: "integer", nullable: true },
+            gear: { type: "integer", nullable: true },
+            ambientC: measurement("Ambient temperature in °C"),
+            targetC: measurement("Thermostat target in °C"),
+            bodyC: measurement("Heater body temperature in °C"),
+            supplyV: measurement("Heater supply in volts"),
+            capabilities: {
+              type: "object",
+              properties: {
+                simulated: { type: "boolean" },
+                operations: array({ type: "string" }),
+                gearRange: array({ type: "integer" }),
+                targetRangeC: array({ type: "integer" }),
+              },
+            },
+          },
+        },
+        Event: row({
+          sequence: { type: "integer" },
+          type: { type: "string", enum: ["snapshot", "command", "profile"] },
+          data: {
+            type: "object",
+            description:
+              "Snapshot, command record or profile according to the event type.",
+          },
+        }),
+        Profile: row({
+          revision: { type: "integer" },
+          enabled: { type: "boolean" },
+          zone: { type: "string", description: "IANA time zone" },
+          overrideUntil: { ...stamp, nullable: true },
+          entries: {
+            ...array({
+              oneOf: [
+                row({ days, time, targetC }),
+                row({ at: stamp, targetC }),
+              ],
+            }),
+            maxItems: 128,
+          },
+          windows: {
+            ...array(row({ days, start: time, end: time })),
+            maxItems: 128,
+            description:
+              "Permitted setpoint windows. An empty list allows all times.",
+          },
+        }),
+      },
+    },
+  };
+}

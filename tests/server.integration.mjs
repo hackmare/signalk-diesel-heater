@@ -18,6 +18,14 @@ test("installed plugin serves its read-only API and dashboard without a controll
   assert.ok(plugins.some((p) => p.packageName === id));
   const status = await (await get("/plugins/" + id + "/heaters")).json();
   assert.deepEqual(status, { writable: false, healthy: false, heaters: [] });
+  const spec = await (await get("/skServer/openapi/plugins/" + id)).json();
+  assert.equal(spec.servers[0].url, "/plugins/" + id);
+  assert.equal(
+    spec.paths["/heaters/{id}/profile"].get.operationId,
+    "getHeaterProfile",
+  );
+  const icon = await get("/" + id + "/heater.svg");
+  assert.match(icon.headers.get("content-type"), /^image\/svg\+xml/);
   const dashboard = await (await get("/" + id + "/index.html")).text();
   assert.match(dashboard, /<title>Diesel heaters<\/title>/);
   assert.match(
