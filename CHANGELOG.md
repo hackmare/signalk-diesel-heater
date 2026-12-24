@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0-dev.0
+## 0.1.0
 
-Development build. No npm release has been published.
+Initial release of the Signal K plugin. The controller and Bluetooth connector are installed separately.
 
 - Support optional names for any number of heaters and require a new selection if a heater disappears.
 - Add a Signal K API reference, heater path labels and SI units, configuration help, and App Store metadata.
