@@ -175,6 +175,22 @@ try {
       document.querySelector("#device").value === "second" &&
       !document.querySelector("#actions").disabled,
   );
+  const snapshots = await (
+    await fetch(url.replace("/second/profile", ""), { headers })
+  ).json();
+  if (snapshots.find((s) => s.heaterId === "second").health) {
+    await page
+      .locator("#healthLog")
+      .getByText(/controller start/)
+      .first()
+      .waitFor();
+    assert.match(
+      await page.locator("#healthSummary").textContent(),
+      /Controller restarts 0/,
+    );
+  } else {
+    assert(await page.locator("#healthPanel").isHidden());
+  }
   await page.fill("#temperature", "21");
   await page.click("[data-op=targetTemperature]");
   await page.getByText(/second · Verified/).waitFor();

@@ -107,6 +107,17 @@ export function getOpenApi() {
           },
         },
       },
+      "/heaters/{id}/health": {
+        get: {
+          operationId: "getHeaterHealth",
+          summary: "Most recent 100 health events, newest first",
+          parameters: [device],
+          responses: {
+            "200": json("Health history", array(ref("Health"))),
+            ...errors,
+          },
+        },
+      },
       "/heaters/{id}/profile": {
         get: {
           operationId: "getHeaterProfile",
@@ -124,6 +135,23 @@ export function getOpenApi() {
     },
     components: {
       schemas: {
+        Health: {
+          type: "object",
+          properties: {
+            event: { type: "string" },
+            at: stamp,
+            sequence: { type: "integer" },
+            controllerStartedAt: stamp,
+            controllerRestarts: { type: "integer" },
+            bluetoothState: { type: "string", nullable: true },
+            bluetoothRestarts: { type: "integer" },
+            bluetoothRestartAt: { ...stamp, nullable: true },
+            reconnections: { type: "integer" },
+            reconnectedAt: { ...stamp, nullable: true },
+            lastIssue: { type: "string", nullable: true },
+            lastIssueAt: { ...stamp, nullable: true },
+          },
+        },
         Snapshot: {
           type: "object",
           required: [
@@ -145,6 +173,7 @@ export function getOpenApi() {
                 "Optional dashboard label. Use heaterId for routing.",
             },
             connected: { type: "boolean" },
+            health: ref("Health"),
             linkIssue: {
               type: "string",
               nullable: true,
@@ -217,7 +246,7 @@ export function getOpenApi() {
           sequence: { type: "integer" },
           type: {
             type: "string",
-            enum: ["snapshot", "command", "profile", "maintenance"],
+            enum: ["snapshot", "command", "profile", "maintenance", "health"],
           },
           data: {
             type: "object",

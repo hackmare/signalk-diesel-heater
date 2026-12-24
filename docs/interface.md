@@ -43,12 +43,13 @@ The controller secret stays on the server. The base path is
 | GET route | Response |
 | --- | --- |
 | `/heaters` | Controller stream health, plugin write setting and cached heater snapshots |
+| `/heaters/{id}/health` | Most recent 100 controller health events, newest first |
 | `/heaters/{id}/history` | Up to 900 events, oldest first. Includes observations, command records and saved profiles. |
 | `/heaters/{id}/profiles` | Named schedules, activation calendars, active name and library revision |
 | `/heaters/{id}/profile` | Current profile with its revision |
 
 The server exposes the OpenAPI document at
-`/skServer/openapi/plugins/signalk-diesel-heater`. The two per-device
+`/skServer/openapi/plugins/signalk-diesel-heater`. The per-device
 routes return 404 for an unknown ID and 503 on controller request failure.
 Cached snapshots use Celsius and volts. See the [example](example.json).
 Check both `healthy` and the individual `connected` flag. A true `writable`
@@ -174,3 +175,24 @@ HTTP 401 shows a Signal K login link and keeps controls disabled.
 
 The watchdog requires the updated controller and Bluetooth connector for
 detailed scan failures. It does not restart the shared Bluetooth service.
+
+### Connection health
+
+With a health-capable controller, the dashboard shows the eight latest events.
+The read-only plugin route `GET /heaters/{id}/health` returns up to 100 from
+the controller's 30-day history. Older controllers omit the panel.
+
+Under `environment.heaters.{id}` the plugin publishes `linkIssue`,
+`consecutiveFailures`, `controllerStartedAt`, `controllerRestarts`,
+`bluetoothState`, `bluetoothRestarts`, `bluetoothRestartAt`, `reconnections`,
+`reconnectedAt`, `lastIssue`, `lastIssueAt`, `lastHealthEvent` and `lastHealthAt`.
+Counts persist per heater in the controller database. Bluetooth service restarts
+are sampled and several between checks can count as one. A reconnection means
+fresh data followed a failed link attempt.
+
+Visual alerts on `notifications.environment.heaterHealth.{id}` report service
+problems, recent command transport failures and observed restarts. Restart notices
+expire on the next update after one minute. The controller can report its own
+restart only after it reconnects. Existing connection and heater alarms remain
+on `notifications.environment.heaters.{id}`. Check the connection and reading
+time before relying on the last reported state.

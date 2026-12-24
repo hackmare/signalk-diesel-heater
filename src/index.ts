@@ -3,7 +3,21 @@ import WebSocket from "ws";
 import { metadata, type PathInfo } from "./metadata";
 import { getOpenApi } from "./openapi";
 
+type Health = {
+  event: string;
+  at: string;
+  controllerStartedAt: string;
+  controllerRestarts: number;
+  bluetoothState: string | null;
+  bluetoothRestarts: number;
+  bluetoothRestartAt: string | null;
+  reconnections: number;
+  reconnectedAt: string | null;
+  lastIssue: string | null;
+  lastIssueAt: string | null;
+};
 type Snapshot = {
+  health?: Health;
   heaterId: string;
   apiVersion: number;
   observedAt: string | null;
@@ -79,6 +93,24 @@ function linkMessage(s: Snapshot) {
       return "Bluetooth discovery failed to stop";
     case "device_not_seen":
       return "Scan completed without detecting this heater";
+    case "authentication_failed":
+      return "Heater authentication failed";
+    case "write_capacity":
+      return "Bluetooth write capacity insufficient";
+    case "write_failed":
+      return "Bluetooth write failed";
+    case "keepalive_failed":
+      return "Heater status request failed";
+    case "stale_telemetry":
+      return "Delayed Bluetooth telemetry";
+    case "notification_overflow":
+      return "Bluetooth notification queue full";
+    case "binding_mismatch":
+      return "Configured heater identity mismatch";
+    case "service_mismatch":
+      return "Unexpected Bluetooth services";
+    case "link_lost":
+      return "Heater Bluetooth link lost";
     case "connect_timeout":
       return "Heater connection timed out";
     case "connect_failed":
@@ -112,6 +144,7 @@ function plugin(app: App) {
     timer: ReturnType<typeof setTimeout> | undefined;
   let writable = false,
     healthy = false;
+  const restartNotices = new Map<string, { until: number; message: string }>();
   const names = new Map<string, string>();
   const devices = new Map<string, Snapshot>(),
     registered = new Set<string>();
@@ -235,9 +268,61 @@ function plugin(app: App) {
     const key = s.heaterId,
       prefix = "environment.heaters." + key + ".";
     if (!devices.has(key)) describe(key, prefix);
+    const previous = devices.get(key)?.health;
+    const h = s.health;
+    const notices = [];
+    if (h && !controllerLost) {
+      if (
+        h.controllerRestarts &&
+        (previous
+          ? previous.controllerRestarts < h.controllerRestarts
+          : Date.now() - Date.parse(h.controllerStartedAt) < 60000)
+      )
+        notices.push("Controller restarted");
+      if (
+        h.bluetoothRestartAt &&
+        (previous
+          ? previous.bluetoothRestarts < h.bluetoothRestarts
+          : Date.now() - Date.parse(h.bluetoothRestartAt) < 60000)
+      )
+        notices.push("Bluetooth service restarted");
+      if (notices.length)
+        restartNotices.set(key, {
+          until: Date.now() + 60000,
+          message: notices.join(" · "),
+        });
+    }
     devices.set(key, s);
     register(key, prefix);
     const values: Array<{ path: string; value: unknown }> = [
+      { path: prefix + "linkIssue", value: s.linkIssue ?? null },
+      {
+        path: prefix + "consecutiveFailures",
+        value: s.consecutiveFailures ?? null,
+      },
+      {
+        path: prefix + "controllerStartedAt",
+        value: h?.controllerStartedAt ?? null,
+      },
+      {
+        path: prefix + "controllerRestarts",
+        value: h?.controllerRestarts ?? null,
+      },
+      { path: prefix + "bluetoothState", value: h?.bluetoothState ?? null },
+      {
+        path: prefix + "bluetoothRestarts",
+        value: h?.bluetoothRestarts ?? null,
+      },
+      {
+        path: prefix + "bluetoothRestartAt",
+        value: h?.bluetoothRestartAt ?? null,
+      },
+      { path: prefix + "reconnections", value: h?.reconnections ?? null },
+      { path: prefix + "reconnectedAt", value: h?.reconnectedAt ?? null },
+      { path: prefix + "lastIssue", value: h?.lastIssue ?? null },
+      { path: prefix + "lastIssueAt", value: h?.lastIssueAt ?? null },
+      { path: prefix + "lastHealthEvent", value: h?.event ?? null },
+      { path: prefix + "lastHealthAt", value: h?.at ?? null },
       { path: prefix + "connected", value: s.connected },
       { path: prefix + "lastObserved", value: s.observedAt },
     ];
@@ -265,6 +350,35 @@ function plugin(app: App) {
       },
       { path: prefix + "cleaningPhase", value: s.maintenance?.phase ?? null },
     );
+    const notice = restartNotices.get(key);
+    if (notice && notice.until <= Date.now()) restartNotices.delete(key);
+    const issue =
+      h?.bluetoothState === "down"
+        ? "Bluetooth service stopped"
+        : h?.bluetoothState === "unknown"
+          ? "Bluetooth service status unavailable"
+          : h?.lastIssue &&
+              h.event === h.lastIssue &&
+              [
+                "write_failed",
+                "write_capacity",
+                "command_timeout",
+                "command_failed",
+                "disconnect_failed",
+              ].includes(h.lastIssue) &&
+              h.lastIssueAt &&
+              Date.now() - Date.parse(h.lastIssueAt) < 60000
+            ? h.lastIssue.replaceAll("_", " ")
+            : null;
+    const detail = [issue, restartNotices.get(key)?.message]
+      .filter(Boolean)
+      .join(" · ");
+    values.push({
+      path: "notifications.environment.heaterHealth." + key,
+      value: detail
+        ? { state: "alert", method: ["visual"], message: key + " · " + detail }
+        : null,
+    });
     const problem =
       s.maintenance?.phase === "check"
         ? "Check the physical heater now. HH10 may still be active."
@@ -293,11 +407,17 @@ function plugin(app: App) {
     let seq: number | undefined;
     let active = false;
     const backlog = new Map<string, Snapshot>();
+    const healthBacklog = new Map<string, Health>();
     function receive(text: string) {
       const event = JSON.parse(text);
       if (seq !== undefined && event.sequence !== seq + 1)
         throw Error("Event gap");
       seq = event.sequence;
+      if (event.type === "health") {
+        const current = devices.get(event.heaterId);
+        if (active && current) publish({ ...current, health: event.data });
+        else healthBacklog.set(event.heaterId, event.data);
+      }
       if (active && event.type === "maintenance") {
         const current = devices.get(event.heaterId);
         if (current) publish({ ...current, maintenance: event.data });
@@ -358,13 +478,23 @@ function plugin(app: App) {
             current.set(key, s);
         }
         backlog.clear();
+        for (const [key, health] of healthBacklog) {
+          const s = current.get(key);
+          if (s && (!s.health || health.at >= s.health.at)) s.health = health;
+        }
+        healthBacklog.clear();
         for (const key of devices.keys())
           if (!current.has(key)) {
             devices.delete(key);
+            restartNotices.delete(key);
             app.handleMessage(id, {
               updates: [
                 {
                   values: [
+                    {
+                      path: "notifications.environment.heaterHealth." + key,
+                      value: null,
+                    },
                     {
                       path: "notifications.environment.heaters." + key,
                       value: null,
@@ -399,6 +529,7 @@ function plugin(app: App) {
     healthy = writable = false;
     registered.clear();
     devices.clear();
+    restartNotices.clear();
     names.clear();
   }
   return {
@@ -509,7 +640,7 @@ function plugin(app: App) {
           })),
         }),
       );
-      for (const name of ["history", "profile", "profiles"]) {
+      for (const name of ["history", "health", "profile", "profiles"]) {
         router.get("/heaters/:id/" + name, async (req, res) => {
           const key = req.params.id;
           if (!devices.has(key)) return res.status(404).json({});

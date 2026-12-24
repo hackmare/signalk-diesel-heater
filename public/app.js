@@ -236,6 +236,26 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
 }
 function display() {
   const d = device;
+  const h = d.health;
+  el("healthPanel").hidden = !h;
+  el("healthSummary").textContent = h
+    ? [
+        "Controller started " +
+          new Date(h.controllerStartedAt).toLocaleString(),
+        "Controller restarts " + h.controllerRestarts,
+        "Bluetooth service " + (h.bluetoothState ?? "unmonitored"),
+        "Observed Bluetooth restarts " + h.bluetoothRestarts,
+        "Heater reconnections " + h.reconnections,
+        ...(h.lastIssue
+          ? [
+              "Last issue " +
+                h.lastIssue.replaceAll("_", " ") +
+                " at " +
+                new Date(h.lastIssueAt).toLocaleString(),
+            ]
+          : []),
+      ].join(" · ")
+    : "";
   const show = (n, u = "") => (n == null ? "—" : n + u);
   el("link").textContent = [
     d.capabilities.simulated ? "Simulator" : "Physical heater",
@@ -1021,9 +1041,31 @@ function charts() {
     }
   }
 }
+async function readHealth(id) {
+  try {
+    const events = await get(api + "/" + id + "/health");
+    if (id !== selected) return;
+    el("healthLog").replaceChildren(
+      ...events
+        .slice(0, 8)
+        .map((e) =>
+          node(
+            "li",
+            new Date(e.at).toLocaleString() +
+              " · " +
+              e.event.replaceAll("_", " "),
+          ),
+        ),
+    );
+  } catch {
+    if (id === selected)
+      el("healthLog").replaceChildren(node("li", "Health history unavailable"));
+  }
+}
 async function readHistory() {
   if (!selected) return;
   const id = selected;
+  if (device?.health) readHealth(id);
   try {
     const logs = await get(api + "/" + id + "/history");
     if (id !== selected) return;
@@ -1085,6 +1127,8 @@ function load() {
   readHistory();
 }
 function clearSelection(id) {
+  el("healthPanel").hidden = true;
+  el("healthLog").replaceChildren();
   resetCycleForm();
   selected = id;
   canWrite = false;

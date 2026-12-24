@@ -5,6 +5,63 @@ export type PathInfo = {
   units?: "K" | "V" | "s";
 };
 export const metadata = {
+  linkIssue: {
+    displayName: "Link issue",
+    description:
+      "Current heater connection problem, cleared on fresh telemetry.",
+  },
+  consecutiveFailures: {
+    displayName: "Consecutive failures",
+    description: "Failed connection attempts since fresh telemetry.",
+  },
+  controllerStartedAt: {
+    displayName: "Controller started at",
+    description: "UTC start of the current controller process.",
+  },
+  controllerRestarts: {
+    displayName: "Controller restarts",
+    description:
+      "Controller restarts observed for this heater since tracking began.",
+  },
+  bluetoothState: {
+    displayName: "Bluetooth state",
+    description: "Last observed Bluetooth service state.",
+  },
+  bluetoothRestarts: {
+    displayName: "Bluetooth restarts",
+    description: "Observed changes of Bluetooth service instance.",
+  },
+  bluetoothRestartAt: {
+    displayName: "Bluetooth restart time",
+    description: "UTC time of the last observed Bluetooth service restart.",
+  },
+  reconnections: {
+    displayName: "Reconnections",
+    description:
+      "Number of times fresh heater telemetry resumed after failure.",
+  },
+  reconnectedAt: {
+    displayName: "Reconnected at",
+    description: "UTC time of the last verified reconnection.",
+  },
+  lastIssue: {
+    displayName: "Last issue",
+    description:
+      "Most recent recorded health problem, retained across recovery.",
+  },
+  lastIssueAt: {
+    displayName: "Last issue at",
+    description: "UTC time of the most recent health problem.",
+  },
+  lastHealthEvent: {
+    displayName: "Last health event",
+    description: "Most recent health event code.",
+  },
+  lastHealthAt: {
+    displayName: "Last health at",
+    description: "UTC time of the most recent health event.",
+  },
+
   activeProfile: {
     displayName: "Active profile",
     description: "Name of the heating profile selected by the controller.",
