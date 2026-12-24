@@ -202,6 +202,83 @@ el("control").onsubmit = (e) => {
   }[op];
   put(op, value, el("result"));
 };
+const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const zoneSelect = el("zone");
+const zones = new Set([
+  localZone,
+  "UTC",
+  ...(Intl.supportedValuesOf?.("timeZone") ?? []),
+]);
+for (const zone of zones) {
+  zoneSelect.add(
+    new Option(zone === localZone ? "Local · " + zone : zone, zone),
+  );
+}
+
+let profileZone;
+function wallTime(ms, zone) {
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    dateStyle: "short",
+    timeStyle: "medium",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(
+    fmt.formatToParts(ms).map(({ type, value }) => [type, value]),
+  );
+  const { year, month, day, hour, minute, second } = parts;
+  return [year, month, day].join("-") + "T" + [hour, minute, second].join(":");
+}
+
+function showInstant(input, instant) {
+  const wall = instant ? wallTime(Date.parse(instant), profileZone) : "";
+  input.step = wall && !wall.endsWith(":00") ? "1" : "60";
+  input.value = wall;
+  // Keep the original offset and precision, including during a repeated hour.
+  input.original = { value: input.value, instant };
+}
+
+function readInstant(input) {
+  if (input.validity.badInput)
+    throw Error("Complete the date and time before changing zones.");
+  if (!input.value) return null;
+  if (input.value === input.original.value) return input.original.instant;
+  const wall = input.valueAsNumber;
+  // Sample both sides of any clock change, then verify each possible instant.
+  const matches = new Set();
+  for (const delta of [-86400000, 0, 86400000]) {
+    const sample = wall + delta;
+    const offset = Date.parse(wallTime(sample, profileZone) + "Z") - sample;
+    const candidate = wall - offset;
+    if (Date.parse(wallTime(candidate, profileZone) + "Z") === wall)
+      matches.add(candidate);
+  }
+  if (matches.size !== 1) {
+    const issue = matches.size ? "occurs twice" : "does not exist";
+    throw Error(
+      "This time " +
+        issue +
+        " in " +
+        profileZone +
+        ". Choose another time, or clear this field and switch to UTC.",
+    );
+  }
+  return new Date([...matches][0]).toISOString();
+}
+
+zoneSelect.onchange = () => {
+  const inputs = [...document.querySelectorAll("#entries .at, #pause")];
+  try {
+    const instants = inputs.map(readInstant);
+    profileZone = zoneSelect.value;
+    inputs.forEach((input, i) => showInstant(input, instants[i]));
+    el("saved").textContent = "Time zone changed · Save profile to apply";
+  } catch (e) {
+    zoneSelect.value = profileZone;
+    el("saved").textContent = e.message;
+  }
+};
+
 function row(list, data) {
   const r = node("div", "");
   r.className = "entry";
@@ -212,7 +289,7 @@ function row(list, data) {
       {
         targetC: "°C",
         days: "Days",
-        at: "ISO date with zone (YYYY-MM-DDThh:mmZ)",
+        at: "Date and time",
         time: "Time",
         start: "Start",
         end: "End",
@@ -227,7 +304,10 @@ function row(list, data) {
         : ["time", "start", "end"].includes(k)
           ? "time"
           : "text";
-    f.value = String(v);
+    if (k === "at") {
+      f.type = "datetime-local";
+      showInstant(f, v);
+    } else f.value = String(v);
     if (k === "days") f.pattern = "[0-6](,[0-6])*";
     fields[k] = f;
     label.append(f);
@@ -241,7 +321,9 @@ function row(list, data) {
           ? f.value.split(",").map(Number)
           : k === "targetC"
             ? f.valueAsNumber
-            : f.value,
+            : k === "at"
+              ? readInstant(f)
+              : f.value,
       ]),
     );
   const remove = node("button", "Remove");
@@ -264,11 +346,15 @@ async function profile() {
   try {
     const p = await get(api + "/" + id + "/profile");
     if (version !== loading || id !== selected) return;
-    el("zone").value = p.zone;
+    // Keep saved aliases even when the browser lists a different canonical name.
+    new Intl.DateTimeFormat("en", { timeZone: p.zone });
+    if (!zones.has(p.zone)) {
+      zones.add(p.zone);
+      zoneSelect.add(new Option(p.zone, p.zone));
+    }
+    profileZone = zoneSelect.value = p.zone;
     el("enabled").checked = p.enabled;
-    el("pause").value = p.overrideUntil
-      ? new Date(p.overrideUntil).toISOString().slice(0, 19)
-      : "";
+    showInstant(el("pause"), p.overrideUntil);
     for (const k of ["entries", "windows"]) {
       el(k).replaceChildren();
       p[k].forEach((v) => row(k, v));
@@ -285,19 +371,22 @@ el("editor").onsubmit = (e) => {
   e.preventDefault();
   if (!spec) return;
   const values = (k) => [...el(k).children].map((r) => r.read());
-  const pause = el("pause").value;
-  put(
-    "profile",
-    {
-      revision: spec.revision,
-      zone: el("zone").value,
-      enabled: el("enabled").checked,
-      entries: values("entries"),
-      windows: values("windows"),
-      overrideUntil: pause ? new Date(pause + "Z").toISOString() : null,
-    },
-    el("saved"),
-  );
+  try {
+    put(
+      "profile",
+      {
+        revision: spec.revision,
+        zone: el("zone").value,
+        enabled: el("enabled").checked,
+        entries: values("entries"),
+        windows: values("windows"),
+        overrideUntil: readInstant(el("pause")),
+      },
+      el("saved"),
+    );
+  } catch (e) {
+    el("saved").textContent = e.message;
+  }
 };
 el("reload").onclick = profile;
 function charts() {

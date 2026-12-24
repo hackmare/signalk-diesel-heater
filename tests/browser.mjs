@@ -130,7 +130,7 @@ try {
     heaterNames: [{ heaterId: "second", name: "Aft cabin" }],
   });
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ timezoneId: "Asia/Tokyo" });
   const errors = [];
   page.on("pageerror", (e) => {
     console.error(e);
@@ -154,7 +154,39 @@ try {
   await page.click("[data-op=targetTemperature]");
   await page.getByText(/second · Verified/).waitFor();
   await page.getByText("21 °C", { exact: true }).waitFor();
+  assert.equal(await page.inputValue("#zone"), "UTC");
+  assert.match(
+    await page.locator("#zone option").first().textContent(),
+    /Local · Asia\/Tokyo/,
+  );
+  await page.selectOption("#zone", "America/New_York");
   await page.click("#add");
+  await page.click("#once");
+  const at = page.locator(".at");
+  assert.equal(await at.getAttribute("type"), "datetime-local");
+  for (const [time, warning] of [
+    ["2024-03-10T02:30", /does not exist/],
+    ["2024-11-03T01:30", /occurs twice/],
+  ]) {
+    await at.fill(time);
+    await page.click("#profile button:not([type])");
+    await page.getByText(warning).waitFor();
+  }
+  await at.fill("2024-07-01T21:15");
+  await page.fill("#pause", "2024-01-12T06:30");
+  await page.selectOption("#zone", "UTC");
+  assert.equal(await at.inputValue(), "2024-07-02T01:15");
+  assert.equal(await page.inputValue("#pause"), "2024-01-12T11:30");
+  assert.equal(await page.inputValue(".time"), "07:00");
+  await page.selectOption("#zone", "America/Vancouver");
+  assert.equal(await at.inputValue(), "2024-07-01T18:15");
+  await page.setViewportSize({ width: 375, height: 850 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.setViewportSize({ width: 1200, height: 850 });
   await page.click("#profile button:not([type])");
   await page.getByText("Profile saved").waitFor();
   await page.reload();
@@ -164,6 +196,11 @@ try {
   await page.getByText("21 °C", { exact: true }).waitFor();
   // A concurrent editor changes the profile between our read and save.
   const latest = await (await fetch(url, { headers })).json();
+  assert.equal(latest.zone, "America/Vancouver");
+  assert.equal(latest.entries[1].at, "2024-07-02T01:15:00.000Z");
+  assert.equal(latest.overrideUntil, "2024-01-12T11:30:00.000Z");
+  assert.equal(await at.inputValue(), "2024-07-01T18:15");
+  assert.equal(await page.inputValue("#pause"), "2024-01-12T03:30");
   const other = await fetch(url, {
     method: "PUT",
     headers,
