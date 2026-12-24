@@ -2,7 +2,7 @@
 
 Use a fresh test server configuration and a new simulator database. These
 examples use POSIX shells on Linux or macOS. The plugin and Python service
-have independent versions. This guide covers plugin 0.1.0 and controller API v1.
+have independent versions. This guide covers plugin 0.2.0 and controller API v1.
 
 ## 1. Start the controller
 
@@ -31,14 +31,14 @@ heater configuration or database for simulation.
 
 With the isolated test server stopped, set `SIGNALK_NODE_CONFIG_DIR` to that
 server's existing configuration directory. Check the directory before
-installing. Once 0.1.0 is published, install the exact version with
+installing. Once 0.2.0 is published, install the exact version with
 
 ```sh
 (
   set -e
   : "${SIGNALK_NODE_CONFIG_DIR:?Set the test server configuration directory first}"
   test -f "$SIGNALK_NODE_CONFIG_DIR/package.json"
-  npm install --prefix "$SIGNALK_NODE_CONFIG_DIR" --ignore-scripts --save-exact signalk-diesel-heater@0.1.0
+  npm install --prefix "$SIGNALK_NODE_CONFIG_DIR" --ignore-scripts --save-exact signalk-diesel-heater@0.2.0
 )
 ```
 

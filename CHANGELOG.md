@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Create named profiles with independent activation calendars per heater.
+  Switching profiles cancels future commands from the previous profile, including stops.
+- Schedule dated and recurring starts and stops, timed temperature overrides
+  and weekly periods. Manual targets hold until the next effective change.
+- Publish the active profile name in Signal K and support older controllers
+  with the single-profile editor.
+- Use the [OpenPlotter upgrade guide](docs/openplotter-upgrade.md) to update
+  the separate controller for these features and 30-day telemetry retention.
+  Replacing the plugin alone does not update the controller.
 
 - Show the saved weekly plan and one-time changes alongside recent readings. Mark scheduled command outcomes on the target graph.
 
