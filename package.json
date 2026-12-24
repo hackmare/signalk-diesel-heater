@@ -22,7 +22,11 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "format:check": "prettier --check src tests public",
+    "coverage": "node --experimental-test-coverage --test-coverage-include=dist/index.js --test-coverage-lines=85 --test tests/*.test.mjs",
+    "test:browser": "npm run build && node tests/browser.mjs",
+    "test:integration": "node --test tests/server.integration.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
@@ -33,5 +37,9 @@
   },
   "dependencies": {
     "ws": "^8.23.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hackmare/signalk-diesel-heater.git"
   }
 }

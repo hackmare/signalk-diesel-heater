@@ -21,7 +21,10 @@ async function get(url, opts = {}) {
     signal: AbortSignal.timeout(14000),
     ...opts,
   });
-  if (!res.ok) throw Error("Server returned " + res.status);
+  if (!res.ok)
+    throw Object.assign(Error("Server returned " + res.status), {
+      status: res.status,
+    });
   return res.json();
 }
 function controls() {
@@ -142,7 +145,9 @@ async function put(field, value, out) {
       r = await get(url);
     }
     if (r.state !== "COMPLETED" || r.statusCode !== 200)
-      throw Error(r.message || "Unconfirmed");
+      throw Object.assign(Error(r.message || "Unconfirmed"), {
+        status: r.statusCode,
+      });
     if (field === "profile") await profile();
     out.textContent =
       id +
@@ -150,7 +155,9 @@ async function put(field, value, out) {
       (field === "profile" ? "Profile saved" : "Verified " + field);
   } catch (e) {
     out.textContent =
-      e.message + " · Check the reported state before retrying.";
+      field === "profile" && e.status === 409
+        ? "Profile changed. Reload saved before editing again."
+        : e.message + " · Check the reported state before retrying.";
   } finally {
     busy = false;
     controls();

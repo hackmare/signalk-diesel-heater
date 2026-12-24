@@ -23,3 +23,7 @@ fields are gear, mode, autoStartStop, start and stop. Start and stop take true.
 The adapter subscribes before fetching initial snapshots and buffers events during sync.
 The dashboard uses the plugin's /heaters, /heaters/:id/history and /heaters/:id/profile
 GET routes. Restrict read access to trusted users too. These are custom paths.
+
+A stale revision on profile save returns a completed Signal K action with
+statusCode 409. Reload the current profile and reconcile edits before saving
+again. A lost or unverified command result must never trigger an automatic retry.

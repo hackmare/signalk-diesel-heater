@@ -7,7 +7,9 @@
     "temperatureControl": true,
     "gearRange": [1, 10],
     "autoStartStop": true,
-    "factoryTimers": null
+    "factoryTimers": null,
+    "operations": ["setTargetC"],
+    "simulated": true
   },
   "state": "off",
   "mode": null,

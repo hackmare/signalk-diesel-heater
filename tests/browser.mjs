@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
@@ -103,7 +103,21 @@ let browser;
 try {
   host.listen(0, "127.0.0.1");
   await once(host, "listening");
-  await delay(600);
+  const url = "http://127.0.0.1:" + port + "/v1/heaters/second/profile";
+  const headers = {
+    Authorization: "Bearer " + process.env.DIESEL_HEATER_TOKEN,
+    "Content-Type": "application/json",
+  };
+  for (let i = 0; i < 100; i++) {
+    if (proc.exitCode !== null) throw Error("Simulator exited");
+    const ready = await fetch(url, { headers }).catch(() => null);
+    if (ready?.ok) {
+      await ready.json();
+      break;
+    }
+    if (i === 99) throw Error("Simulator did not start");
+    await delay(100);
+  }
   p.start({ port, allowControl: true });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage();
@@ -133,6 +147,19 @@ try {
   await page.selectOption("#device", "second");
   await page.getByText("Revision 1").waitFor();
   await page.getByText("21 °C", { exact: true }).waitFor();
+  // A concurrent editor changes the profile between our read and save.
+  const latest = await (await fetch(url, { headers })).json();
+  const other = await fetch(url, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ ...latest, entries: [] }),
+  });
+  assert.equal(other.status, 200);
+  await page.click("#profile button:not([type])");
+  await page.getByText(/Profile changed/).waitFor();
+  await page.click("#reload");
+  await page.getByText("Revision 2").waitFor();
+  assert.equal(await page.locator("#entries .entry").count(), 0);
   await page.waitForSelector("canvas");
   for (const width of [375, 1200]) {
     await page.setViewportSize({ width, height: 850 });
@@ -149,5 +176,10 @@ try {
   p.stop();
   host.closeAllConnections();
   host.close();
-  proc.kill();
+  if (proc.exitCode === null && proc.signalCode === null) {
+    const exited = once(proc, "exit");
+    proc.kill();
+    await exited;
+  }
+  rmSync(tmp, { recursive: true, force: true });
 }

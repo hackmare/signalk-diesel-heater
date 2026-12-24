@@ -38,6 +38,7 @@ type Router = {
     ) => void,
   ): void;
 };
+class RevisionConflict extends Error {}
 const id = "signalk-diesel-heater";
 const fields: Record<string, string> = {
   ambientC: "ambientTemperature",
@@ -79,6 +80,10 @@ function plugin(app: App) {
       signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)]),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (response.status === 409 && method === "PUT") {
+      await response.body?.cancel();
+      throw new RevisionConflict();
+    }
     if (!response.ok) throw Error("Controller HTTP " + response.status);
     return response.json() as Promise<any>;
   }
@@ -133,12 +138,17 @@ function plugin(app: App) {
                   ),
                 );
             },
-            () =>
+            (err: unknown) =>
               done(
-                fail(
-                  502,
-                  "Controller request failed. Check state before retrying.",
-                ),
+                err instanceof RevisionConflict
+                  ? fail(
+                      409,
+                      "Profile changed. Reload saved before editing again.",
+                    )
+                  : fail(
+                      502,
+                      "Controller request failed. Check state before retrying.",
+                    ),
               ),
           );
           return { state: "PENDING" };
@@ -260,7 +270,7 @@ function plugin(app: App) {
         },
       },
     },
-    start(options: Options) {
+    start(options: Options = {}) {
       stop();
       const token = process.env.DIESEL_HEATER_TOKEN;
       if (!token || token.length < 32) {
