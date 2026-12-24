@@ -173,6 +173,19 @@ test("read-only default, authenticated transports, SI deltas and cleared fault",
   send(2, demo);
   await until(() => deltas.length === 3);
   assert.equal(values()[alert], null);
+  assert.equal(values()[prefix + "cleaningDue"], null);
+  send(3, {
+    ...demo,
+    maintenance: {
+      phase: "idle",
+      runningSeconds: 360000,
+      lastCleanedAt: null,
+      reminderDue: true,
+    },
+  });
+  await until(() => deltas.length === 4);
+  assert.equal(values()[prefix + "cleaningDue"], true);
+  assert.equal(values()[alert], null);
   assert.ok(!JSON.stringify([deltas, await get()]).includes(token));
 });
 
@@ -268,23 +281,25 @@ test("default metadata describes every published heater field once per device", 
       return false; // The server may already have an operator preference.
     },
   });
-  await until(() => calls.size === 11);
+  await until(() => calls.size === 15);
   for (const { path } of deltas[0].delta.updates[0].values.filter((v) =>
     v.path.startsWith(prefix),
   )) {
     const [meta] = calls.get(path);
     assert.ok(meta.displayName.includes("demo"));
     assert.ok(meta.description.length);
-    const units = path.endsWith("Temperature")
-      ? "K"
-      : path.endsWith("Voltage")
-        ? "V"
-        : undefined;
+    const units = path.endsWith("RunTime")
+      ? "s"
+      : path.endsWith("Temperature")
+        ? "K"
+        : path.endsWith("Voltage")
+          ? "V"
+          : undefined;
     assert.equal(meta.units, units);
   }
   send(1, demo);
   send(2, { ...demo, heaterId: "aft" });
-  await until(() => calls.size === 22);
+  await until(() => calls.size === 30);
   assert.ok(
     calls.get("environment.heaters.aft.state")[0].displayName.includes("aft"),
   );

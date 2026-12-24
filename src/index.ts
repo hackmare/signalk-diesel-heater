@@ -7,6 +7,12 @@ type Snapshot = {
   heaterId: string;
   apiVersion: number;
   observedAt: string | null;
+  maintenance?: {
+    runningSeconds: number;
+    phase: string;
+    reminderDue?: boolean;
+    lastCleanedAt: string | null;
+  };
   connected: boolean;
   state: string;
   fault: number | null;
@@ -66,6 +72,7 @@ const actions: Record<string, string> = {
   start: "start",
   stop: "stop",
   profile: "profile",
+  maintenance: "maintenance",
 };
 const valid = (key: string) =>
   typeof key === "string" && /^[a-z][a-z0-9_]{0,47}$/.test(key);
@@ -112,10 +119,10 @@ function plugin(app: App) {
           });
           if (!writable || !healthy || !snapshot?.connected)
             return fail(503, "Device unavailable");
-          if (
-            operation !== "profile" &&
-            !snapshot.capabilities.operations.includes(operation)
-          )
+          const record = operation === "maintenance" || operation === "profile";
+          if (operation === "maintenance" && !snapshot.maintenance)
+            return fail(403, "Controller upgrade required");
+          if (!record && !snapshot.capabilities.operations.includes(operation))
             return fail(403, "Control disabled");
           if (operation === "setTargetC") {
             if (typeof value !== "number" || !Number.isFinite(value))
@@ -126,18 +133,17 @@ function plugin(app: App) {
             value = Math.round(c);
           }
           const path = "heaters/" + key + "/";
-          const action =
-            operation === "profile"
-              ? request(path + "profile", "PUT", value)
-              : request(path + "commands", "POST", {
-                  requestId: randomUUID(),
-                  expiresAt: new Date(Date.now() + 10000).toISOString(),
-                  operation,
-                  value,
-                });
+          const action = record
+            ? request(path + operation, "PUT", value)
+            : request(path + "commands", "POST", {
+                requestId: randomUUID(),
+                expiresAt: new Date(Date.now() + 10000).toISOString(),
+                operation,
+                value,
+              });
           action.then(
             (r) => {
-              if (operation === "profile" || r.status === "verified")
+              if (record || r.status === "verified")
                 done({ state: "COMPLETED", statusCode: 200 });
               else
                 done(
@@ -149,15 +155,20 @@ function plugin(app: App) {
             },
             (err: unknown) =>
               done(
-                err instanceof RevisionConflict
+                operation === "maintenance"
                   ? fail(
-                      409,
-                      "Profile changed. Reload saved before editing again.",
+                      err instanceof RevisionConflict ? 409 : 502,
+                      "Cycle unconfirmed. Check the physical heater immediately.",
                     )
-                  : fail(
-                      502,
-                      "Controller request failed. Check state before retrying.",
-                    ),
+                  : err instanceof RevisionConflict
+                    ? fail(
+                        409,
+                        "Profile changed. Reload saved before editing again.",
+                      )
+                    : fail(
+                        502,
+                        "Controller request failed. Check state before retrying.",
+                      ),
               ),
           );
           return { state: "PENDING" };
@@ -209,11 +220,29 @@ function plugin(app: App) {
           : (raw ?? null);
       values.push({ path: prefix + path, value });
     }
-    const problem = !s.connected
-      ? "Link lost"
-      : s.state === "fault"
-        ? "Heater fault " + s.fault
-        : null;
+    values.push(
+      {
+        path: prefix + "observedRunTime",
+        value: s.maintenance?.runningSeconds ?? null,
+      },
+      {
+        path: prefix + "lastCleaned",
+        value: s.maintenance?.lastCleanedAt ?? null,
+      },
+      {
+        path: prefix + "cleaningDue",
+        value: s.maintenance?.reminderDue ?? null,
+      },
+      { path: prefix + "cleaningPhase", value: s.maintenance?.phase ?? null },
+    );
+    const problem =
+      s.maintenance?.phase === "check"
+        ? "Check the physical heater now. HH10 may still be active."
+        : !s.connected
+          ? "Link lost"
+          : s.state === "fault"
+            ? "Heater fault " + s.fault
+            : null;
     values.push({
       path: "notifications.environment.heaters." + key,
       value: problem
@@ -237,6 +266,10 @@ function plugin(app: App) {
       if (seq !== undefined && event.sequence !== seq + 1)
         throw Error("Event gap");
       seq = event.sequence;
+      if (active && event.type === "maintenance") {
+        const current = devices.get(event.heaterId);
+        if (current) publish({ ...current, maintenance: event.data });
+      }
       if (event.type === "snapshot") {
         if (active) publish(event.data);
         else backlog.set(event.data.heaterId, event.data);

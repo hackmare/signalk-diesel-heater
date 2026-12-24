@@ -49,6 +49,63 @@
       <output id="result" role="status"></output>
     </article>
     <article>
+      <h2>Manual cleaning · HH10</h2>
+      <p class="caution">
+        <b>Do not run remotely.</b> Stay beside the heater throughout. A lost
+        connection or Pi failure can leave it at full power. Be ready to lower
+        the gear at the physical controller.
+      </p>
+      <strong id="runtime">Waiting for heater…</strong>
+      <small id="cleaned"></small>
+      <p id="reminder" role="status"></p>
+      <p>
+        Suggested starting settings from the TB MAX2 factory program are 20
+        minutes and a reminder every 100 operating hours. Check your model’s
+        manual before choosing a duration for HH10.
+      </p>
+      <p>
+        HH10 is ordinary maximum power. It does not activate a factory cleaning
+        program. The Pi will request the previous gear when the timer expires.
+        Gear mode remains active.
+      </p>
+      <p id="cycleState" role="status"></p>
+      <fieldset id="cycle" disabled>
+        <div id="beginOptions">
+          <label
+            >Duration (minutes, 1–20)<input
+              type="number"
+              min="1"
+              max="20"
+              step="1"
+              required
+              id="minutes"
+          /></label>
+          <label
+            >Reminder interval (operating hours)<input
+              id="interval"
+              type="number"
+              min="1"
+              max="2147483647"
+              step="1"
+              required
+          /></label>
+          <button id="saveCycle">Save settings</button>
+          <button id="tbPreset">Use TB MAX2 settings</button>
+        </div>
+        <div id="presence">
+          <label
+            ><input type="checkbox" id="attended" /> I am beside this heater and
+            can lower its gear.</label
+          >
+        </div>
+        <button id="begin" disabled>Start supervised HH10</button>
+        <button id="end" hidden>End early and restore gear</button>
+        <button id="complete" hidden>Confirm cleaning and reset hours</button>
+        <button id="dismiss" hidden>Clear without resetting hours</button>
+      </fieldset>
+      <output id="cycleResult" role="alert"></output>
+    </article>
+    <article>
       <h2>Recent readings</h2>
       <p id="range"></p>
       <div id="charts"></div>
