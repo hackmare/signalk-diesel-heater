@@ -48,7 +48,7 @@ reported target after the due time.
 
 ## Timed overrides and scheduled power
 
-Use a controller with [timed settings and scheduled power](https://github.com/hackmare/diesel-heater-controller/pull/5).
+Use a controller with [timed settings and scheduled power](https://github.com/hackmare/diesel-heater-controller/pull/6).
 Older controllers reject these new rows. A saved temperature period can
 immediately adjust a running thermostat. The most recently created or
 edited active period takes priority. An unrelated future edit leaves a
