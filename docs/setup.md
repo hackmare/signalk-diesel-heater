@@ -2,8 +2,7 @@
 
 Use a fresh test server configuration and a new simulator database. These
 examples use POSIX shells on Linux or macOS. The plugin and Python service
-have independent versions. Use checkouts containing the development builds
-described in their respective READMEs.
+have independent versions. This guide covers plugin 0.1.0 and controller API v1.
 
 ## 1. Start the controller
 
@@ -28,11 +27,22 @@ The default configuration creates a simulator named `demo` and listens at
 already exists, verify its bindings before using it. Never repurpose a live
 heater configuration or database for simulation.
 
-## 2. Install the development plugin
+## 2. Install the plugin
 
 With the isolated test server stopped, set `SIGNALK_NODE_CONFIG_DIR` to that
 server's existing configuration directory. Check the directory before
-installing. From the signalk-diesel-heater checkout in a second shell, run
+installing. Once 0.1.0 is published, install the exact version with
+
+```sh
+(
+  set -e
+  : "${SIGNALK_NODE_CONFIG_DIR:?Set the test server configuration directory first}"
+  test -f "$SIGNALK_NODE_CONFIG_DIR/package.json"
+  npm install --prefix "$SIGNALK_NODE_CONFIG_DIR" --ignore-scripts --save-exact signalk-diesel-heater@0.1.0
+)
+```
+
+For a local build, use the following alternative from the plugin checkout.
 
 ```sh
 (
