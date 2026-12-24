@@ -46,6 +46,31 @@ editor saved first, use **Reload saved** and reconcile the edits. A saved
 profile confirms storage only. Check the command result and the heater's
 reported target after the due time.
 
+## Named profiles
+
+Select a heater. **Active profile** identifies the schedule in use.
+**Editing** lets you inspect a different profile without selecting it for
+operation. Existing schedules appear as **Default**. With an older controller
+the dashboard still shows the single schedule editor.
+
+1. Enter a name such as Working. Choose **New blank profile** or **Save
+   settings as new**. Copies start with an empty activation calendar.
+2. Choose the time zone, add heating commands and enable the heating schedule.
+   Add an activation time under **Activate this profile** and save the profile.
+3. Repeat for Away and Weekend. Use **Activate saved profile** for an
+   immediate switch.
+
+For example, activate Working Monday through Friday at 07:00, Away on
+weekdays at 09:00 and Weekend on Saturday at 08:00. Weekend remains active
+until Monday at 07:00 unless another activation occurs. Each heater has a
+separate selection. A profile's calendar can activate it even when its own
+heating schedule is disabled. Remove calendar entries to prevent scheduled
+switches.
+
+**Switching profiles cancels future commands from the previous profile,
+including stops.** Check the incoming settings. Activation can change the
+current thermostat target. Schedule explicit power commands when needed.
+
 ## Timed overrides and scheduled power
 
 Use a controller with [timed settings and scheduled power](https://github.com/hackmare/diesel-heater-controller/pull/6).

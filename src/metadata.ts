@@ -5,6 +5,10 @@ export type PathInfo = {
   units?: "K" | "V" | "s";
 };
 export const metadata = {
+  activeProfile: {
+    displayName: "Active profile",
+    description: "Name of the heating profile selected by the controller.",
+  },
   observedRunTime: {
     displayName: "Observed runtime",
     description:

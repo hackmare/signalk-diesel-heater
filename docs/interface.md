@@ -10,6 +10,7 @@ They do not expose radio addresses.
 
 | Suffix | Signal K value | PUT value when available |
 | --- | --- | --- |
+| `activeProfile` | Name of the selected schedule when supported | Read only |
 | `connected` | Boolean indicating a fresh heater connection | Read only |
 | `lastObserved` | ISO observation time, retained when disconnected | Read only |
 | `ambientTemperature` | Sensor temperature in K | Read only |
@@ -43,6 +44,7 @@ The controller secret stays on the server. The base path is
 | --- | --- |
 | `/heaters` | Controller stream health, plugin write setting and cached heater snapshots |
 | `/heaters/{id}/history` | Up to 900 events, oldest first. Includes observations, command records and saved profiles. |
+| `/heaters/{id}/profiles` | Named schedules, activation calendars, active name and library revision |
 | `/heaters/{id}/profile` | Current profile with its revision |
 
 The server exposes the OpenAPI document at
@@ -72,6 +74,17 @@ Disabled device commands return 403. A disconnected device can return 503.
 A controller rejection or stale profile revision returns 409. An unverified
 result or controller request failure can return 502. Never automatically
 repeat a request whose outcome is uncertain.
+
+## Named profile actions
+
+Read `/heaters/{id}/profiles` for the library revision, active name and
+items. Each item contains a name, full schedule and calendar. Use the Signal K
+`profiles` PUT action with the latest library revision. For example,
+`{"action":"activate","name":"Weekend","revision":4}` selects Weekend.
+Use the same fields for `delete` with an inactive name. Both `create`
+and `save` also require a complete `profile` and `calendar` array. Calendar
+rows contain weekly days and time or a dated instant with optional recurrence.
+They never contain heater operations. A stale revision requires a reload.
 
 ## Example profile
 

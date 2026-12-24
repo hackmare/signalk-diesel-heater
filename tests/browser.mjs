@@ -332,6 +332,28 @@ try {
   assert.equal(await page.inputValue("#minutes"), "20");
   assert.equal(await page.inputValue("#interval"), "100");
   assert(await page.locator("#begin").isDisabled());
+  await page.fill("#newName", "Away");
+  await page.click("#newProfile");
+  await page.getByText(/Profile created/).waitFor();
+  assert.equal(await page.inputValue("#profileChoice"), "Away");
+  assert.match(await page.textContent("#activeProfile"), /Default/);
+  await page.click("#activateWeekly");
+  await page.fill("#calendar .time", "08:00");
+  await page.click("#activateRepeat");
+  await page.fill("#calendar .at", "2030-02-01T06:00");
+  await page.selectOption("#calendar .unit", "months");
+  await page.click("#profile button:not([type])");
+  await page.getByText(/Profile saved/).waitFor();
+  await page.click("#activateProfile");
+  await page.getByText(/Profile activated/).waitFor();
+  await page.getByText(/Active profile · Away/).waitFor();
+  await page.fill("#newName", "Weekend");
+  await page.click("#copyProfile");
+  await page.getByText(/Profile created/).waitFor();
+  assert.equal(await page.locator("#calendar .entry").count(), 0);
+  await page.selectOption("#profileChoice", "Away");
+  assert.equal(await page.locator("#calendar .entry").count(), 2);
+  assert(await page.locator("#deleteProfile").isDisabled());
   assert.deepEqual(errors, []);
   console.log("Twelve-device browser integration passed");
 } finally {

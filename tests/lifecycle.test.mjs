@@ -170,8 +170,9 @@ test("read-only default, authenticated transports, SI deltas and cleared fault",
   await until(() => deltas.length === 2);
   assert.equal(values()[alert].state, "alert");
   assert.equal(values()[prefix + "targetTemperature"], null);
-  send(2, demo);
+  send(2, { ...demo, activeProfile: "Away" });
   await until(() => deltas.length === 3);
+  assert.equal(values()[prefix + "activeProfile"], "Away");
   assert.equal(values()[alert], null);
   assert.equal(values()[prefix + "cleaningDue"], null);
   send(3, {
@@ -222,6 +223,12 @@ test("device isolation, rejected and unknown actions, profile conflict and route
   fixture.result = [{ type: "snapshot", data: demo }];
   assert.deepEqual((await get("/heaters/:id/history")).body, fixture.result);
   assert.equal(requests.at(-1).url, "/v1/heaters/demo/history?limit=900");
+  fixture.result = { active: "Default", items: [], revision: 0 };
+  assert.deepEqual((await get("/heaters/:id/profiles")).body, fixture.result);
+  assert.equal(requests.at(-1).url, "/v1/heaters/demo/profiles");
+  const activate = { action: "activate", name: "Working", revision: 1 };
+  assert.equal((await run(prefix + "profiles", activate)).statusCode, 200);
+  assert.deepEqual(requests.at(-1).body, activate);
   fixture.code = 409;
   const profile = { revision: 1, enabled: false };
   assert.equal((await run(prefix + "profile", profile)).statusCode, 409);
@@ -281,7 +288,7 @@ test("default metadata describes every published heater field once per device", 
       return false; // The server may already have an operator preference.
     },
   });
-  await until(() => calls.size === 15);
+  await until(() => calls.size === 16);
   for (const { path } of deltas[0].delta.updates[0].values.filter((v) =>
     v.path.startsWith(prefix),
   )) {
@@ -299,7 +306,7 @@ test("default metadata describes every published heater field once per device", 
   }
   send(1, demo);
   send(2, { ...demo, heaterId: "aft" });
-  await until(() => calls.size === 30);
+  await until(() => calls.size === 32);
   assert.ok(
     calls.get("environment.heaters.aft.state")[0].displayName.includes("aft"),
   );

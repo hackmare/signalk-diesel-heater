@@ -54,6 +54,7 @@ type Router = {
 class RevisionConflict extends Error {}
 const id = "signalk-diesel-heater";
 const fields: Record<string, keyof typeof metadata> = {
+  activeProfile: "activeProfile",
   ambientC: "ambientTemperature",
   targetC: "targetTemperature",
   bodyC: "bodyTemperature",
@@ -72,6 +73,7 @@ const actions: Record<string, string> = {
   start: "start",
   stop: "stop",
   profile: "profile",
+  profiles: "profiles",
   maintenance: "maintenance",
 };
 const valid = (key: string) =>
@@ -119,7 +121,9 @@ function plugin(app: App) {
           });
           if (!writable || !healthy || !snapshot?.connected)
             return fail(503, "Device unavailable");
-          const record = operation === "maintenance" || operation === "profile";
+          const record = ["maintenance", "profile", "profiles"].includes(
+            operation,
+          );
           if (operation === "maintenance" && !snapshot.maintenance)
             return fail(403, "Controller upgrade required");
           if (!record && !snapshot.capabilities.operations.includes(operation))
@@ -450,7 +454,7 @@ function plugin(app: App) {
           ),
         }),
       );
-      for (const name of ["history", "profile"]) {
+      for (const name of ["history", "profile", "profiles"]) {
         router.get("/heaters/:id/" + name, async (req, res) => {
           const key = req.params.id;
           if (!devices.has(key)) return res.status(404).json({});
