@@ -46,6 +46,24 @@ editor saved first, use **Reload saved** and reconcile the edits. A saved
 profile confirms storage only. Check the command result and the heater's
 reported target after the due time.
 
+## Reading the schedule trace
+
+**Recent readings** plots the heater’s reported values from the latest 900
+events. A saved profile can be much older than that window. **Saved schedule**
+reads the profile separately and shows its time zone and enabled state. Weekly
+charts group weekdays with the same targets. Each line starts at the first
+saved change of the day. One-time entries appear separately. This view shows
+the saved instructions even when disabled, paused or limited by windows.
+Choose **Reload saved** to refresh edits made by another client. This replaces
+unsaved edits in the form.
+
+The target graph marks scheduled commands within the displayed sample range.
+Gold indicates verified, including a target already set. Red indicates a missed
+or unverified command. The reported target line only uses heater observations.
+Look for **Scheduled** in Recent commands for the result and reason. The list
+shows the last eight completed commands in the same recent event window.
+An absent marker cannot establish whether an older change ran.
+
 ## Schedule times
 
 Choose one time zone per heater profile. **Local** saves the named zone of

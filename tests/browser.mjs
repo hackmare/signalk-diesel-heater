@@ -194,6 +194,11 @@ try {
   await page.selectOption("#device", "second");
   await page.getByText("Revision 1").waitFor();
   await page.getByText("21 °C", { exact: true }).waitFor();
+  const plan = page.locator("#plan");
+  await plan.getByText(/Disabled · America\/Vancouver/).waitFor();
+  assert.match(await plan.textContent(), /07:00 · 20 °C/);
+  assert.match(await plan.textContent(), /2024-07-01 18:15:00/);
+  assert.equal(await plan.locator("svg path").count(), 1);
   // A concurrent editor changes the profile between our read and save.
   const latest = await (await fetch(url, { headers })).json();
   assert.equal(latest.zone, "America/Vancouver");
@@ -213,6 +218,33 @@ try {
   await page.getByText("Revision 2").waitFor();
   assert.equal(await page.locator("#entries .entry").count(), 0);
   await page.waitForSelector("canvas");
+  await plan.getByText("No saved changes").waitFor();
+  const updated = await other.json();
+  const due = new Date(Date.now() + 3000).toISOString();
+  const scheduled = await fetch(url, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      ...updated,
+      enabled: true,
+      zone: "UTC",
+      entries: [
+        { at: due, targetC: 19 },
+        { days: [0, 1, 2, 3, 4, 5, 6], time: "07:00", targetC: 19 },
+      ],
+    }),
+  });
+  assert.equal(scheduled.status, 200);
+  await page.click("#reload");
+  await plan.getByText(/Enabled · UTC/).waitFor();
+  await page
+    .locator("#log")
+    .getByText(/Scheduled .*setTargetC 19 .*verified/)
+    .waitFor({ timeout: 25000 });
+  await page
+    .locator("#charts")
+    .getByText(/Gold = verified/)
+    .waitFor();
   for (const width of [375, 1200]) {
     await page.setViewportSize({ width, height: 850 });
     assert(
@@ -239,6 +271,7 @@ try {
   assert.equal(await page.locator("#zone").isDisabled(), true);
   await page.selectOption("#device", "first");
   await page.getByText(/No cleaning recorded/).waitFor();
+  await plan.getByText("No saved changes").waitFor();
   assert(await page.locator("#begin").isDisabled());
   await page.click("[data-op=start]");
   await page.getByText(/first · Verified start/).waitFor();

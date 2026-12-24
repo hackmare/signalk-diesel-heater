@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the saved weekly plan and one-time changes alongside recent readings. Mark scheduled command outcomes on the target graph.
+
 - Save the duration and runtime reminder interval for each heater. The TB MAX2 preset uses 20 minutes and 100 operating hours.
 
 - Add supervised manual HH10 runs, an on-site warning and persistent observed
