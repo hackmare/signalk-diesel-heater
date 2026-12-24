@@ -13,7 +13,11 @@ type Snapshot = {
   capabilities: { operations: string[]; simulated: boolean };
   [key: string]: unknown;
 };
-type Options = { port?: number; allowControl?: boolean };
+type Options = {
+  port?: number;
+  allowControl?: boolean;
+  heaterNames?: { heaterId: string; name: string }[];
+};
 type Result = {
   state: "COMPLETED" | "PENDING";
   statusCode?: number;
@@ -63,7 +67,8 @@ const actions: Record<string, string> = {
   stop: "stop",
   profile: "profile",
 };
-const valid = (key: string) => /^[a-z][a-z0-9_]{0,47}$/.test(key);
+const valid = (key: string) =>
+  typeof key === "string" && /^[a-z][a-z0-9_]{0,47}$/.test(key);
 function plugin(app: App) {
   let endpoint = "",
     headers: Record<string, string> = {};
@@ -72,6 +77,7 @@ function plugin(app: App) {
     timer: ReturnType<typeof setTimeout> | undefined;
   let writable = false,
     healthy = false;
+  const names = new Map<string, string>();
   const devices = new Map<string, Snapshot>(),
     registered = new Set<string>();
   async function request(path: string, method = "GET", body?: unknown) {
@@ -170,7 +176,10 @@ function plugin(app: App) {
           if (scope.signal.aborted) return;
           await app.setDefaultMetadata?.(prefix + name, {
             ...info,
-            displayName: key + " · " + info.displayName,
+            displayName:
+              (names.has(key) ? names.get(key) + " (" + key + ")" : key) +
+              " · " +
+              info.displayName,
           });
         }
       })
@@ -222,13 +231,16 @@ function plugin(app: App) {
     socket = stream;
     let seq: number | undefined;
     let active = false;
-    const backlog: string[] = [];
+    const backlog = new Map<string, Snapshot>();
     function receive(text: string) {
       const event = JSON.parse(text);
       if (seq !== undefined && event.sequence !== seq + 1)
         throw Error("Event gap");
       seq = event.sequence;
-      if (event.type === "snapshot") publish(event.data);
+      if (event.type === "snapshot") {
+        if (active) publish(event.data);
+        else backlog.set(event.data.heaterId, event.data);
+      }
       if (
         event.type === "command" &&
         ["unknown", "failed", "rejected", "missed"].includes(event.data.status)
@@ -238,9 +250,7 @@ function plugin(app: App) {
     stream.on("message", (raw) => {
       if (scope.signal.aborted) return;
       try {
-        if (active) receive(raw.toString());
-        else if (backlog.length < 256) backlog.push(raw.toString());
-        else stream.terminate();
+        receive(raw.toString());
       } catch {
         stream.terminate();
       }
@@ -254,10 +264,37 @@ function plugin(app: App) {
           stream.readyState !== WebSocket.OPEN
         )
           return;
-        all.forEach(publish);
-        backlog.forEach(receive);
+        const current = new Map(all.map((s) => [s.heaterId, s]));
+        if (current.size !== all.length) throw Error("Duplicate heater ID");
+        for (const [key, s] of backlog) {
+          const previous = current.get(key);
+          if (
+            !previous?.observedAt ||
+            !s.observedAt ||
+            Date.parse(s.observedAt) >= Date.parse(previous.observedAt)
+          )
+            current.set(key, s);
+        }
+        backlog.clear();
+        for (const key of devices.keys())
+          if (!current.has(key)) {
+            devices.delete(key);
+            app.handleMessage(id, {
+              updates: [
+                {
+                  values: [
+                    {
+                      path: "notifications.environment.heaters." + key,
+                      value: null,
+                    },
+                  ],
+                },
+              ],
+            });
+          }
+        current.forEach(publish);
         active = healthy = true;
-        app.setPluginStatus(all.length + " configured heaters");
+        app.setPluginStatus(devices.size + " configured heaters");
       } catch {
         stream.terminate();
       }
@@ -278,6 +315,7 @@ function plugin(app: App) {
     healthy = writable = false;
     registered.clear();
     devices.clear();
+    names.clear();
   }
   return {
     id,
@@ -291,6 +329,25 @@ function plugin(app: App) {
       description:
         "Run diesel-heater-controller on the same loopback network and set DIESEL_HEATER_TOKEN in the Signal K server environment.",
       properties: {
+        heaterNames: {
+          type: "array",
+          title: "Heater display names",
+          description:
+            "Optional labels for controller IDs. All configured heaters appear even without labels.",
+          default: [],
+          items: {
+            type: "object",
+            required: ["heaterId", "name"],
+            properties: {
+              heaterId: {
+                type: "string",
+                pattern: "^[a-z][a-z0-9_]{0,47}$",
+                title: "Controller heater ID",
+              },
+              name: { type: "string", minLength: 1, title: "Display name" },
+            },
+          },
+        },
         port: {
           title: "Local controller port",
           description:
@@ -318,6 +375,23 @@ function plugin(app: App) {
         );
         return;
       }
+      const labels = options.heaterNames ?? [];
+      if (!Array.isArray(labels))
+        return app.setPluginError("Expected a list of heater names");
+      for (const item of labels) {
+        if (
+          !valid(item?.heaterId) ||
+          names.has(item.heaterId) ||
+          typeof item.name !== "string" ||
+          !item.name.trim()
+        ) {
+          app.setPluginError(
+            "Use unique heater IDs and nonempty display names",
+          );
+          return;
+        }
+        names.set(item.heaterId, item.name.trim());
+      }
       const port = options.port ?? 8765;
       if (!Number.isInteger(port) || port < 1 || port > 65535)
         throw Error("Invalid port");
@@ -333,9 +407,15 @@ function plugin(app: App) {
     stop,
     registerWithRouter(router: Router) {
       router.get("/heaters", (_, res) =>
-        res
-          .status(200)
-          .json({ writable, healthy, heaters: [...devices.values()] }),
+        res.status(200).json({
+          writable,
+          healthy,
+          heaters: [...devices.values()].map((s) =>
+            names.has(s.heaterId)
+              ? { ...s, displayName: names.get(s.heaterId) }
+              : s,
+          ),
+        }),
       );
       for (const name of ["history", "profile"]) {
         router.get("/heaters/:id/" + name, async (req, res) => {

@@ -103,3 +103,9 @@ change leaves future entries intact. Windows use days, start and end,
 can cross midnight and must not overlap. Empty windows allow all times.
 The controller has 60 seconds to submit each eligible change. A schedule
 does not program factory timers or enforce rest periods.
+
+### Heater identity
+
+Each snapshot in the plugin's `GET /heaters` response may include a
+`displayName` from plugin settings. Always address a heater by its stable
+`heaterId`. A label may be shared by several heaters or change over time.

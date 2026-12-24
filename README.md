@@ -29,6 +29,7 @@ Installing the plugin alone does not install Python or connect to Bluetooth.
 | Plugin setting | Default | Purpose |
 | --- | --- | --- |
 | `port` | 8765 | Controller TCP port on 127.0.0.1, from 1 to 65535 |
+| `heaterNames` | [] | Optional list of controller IDs and display names. See [multiple heaters](docs/setup.md#multiple-heaters). |
 | `allowControl` | false | Allow Signal K PUT actions and profile edits for authorized clients |
 
 ## Verify a change

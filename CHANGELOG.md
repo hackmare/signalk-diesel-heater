@@ -4,6 +4,7 @@
 
 Development build. No npm release has been published.
 
+- Support optional names for any number of heaters and require a new selection if a heater disappears.
 - Add a Signal K API reference, heater path labels and SI units, configuration help, and App Store metadata.
 
 - Display heater temperatures, voltage, operating state and historical readings

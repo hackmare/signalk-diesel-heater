@@ -91,3 +91,35 @@ writes on the simulator.
 To return the simulator to read-only operation, disable its schedule and
 save the profile before turning off plugin controls. Stop the simulator in
 its terminal when finished. Treat physical shutdown and cooldown separately.
+
+## Multiple heaters
+
+For a new simulator setup, replace the initialization command in step 1 with
+
+```sh
+.venv/bin/heaterctl init "$HOME/heater-sandbox/config.json" --heater cabin --heater aft --heater workshop
+```
+
+Repeat `--heater` once for each simulator. For physical heaters, configure
+one unique ID and device binding per heater in the private controller file.
+Restart the controller outside scheduled changes to reload the list.
+Signal K discovers all IDs automatically. There is no fixed count limit.
+Check the Bluetooth adapter's simultaneous connection capacity and test
+the installation under load.
+
+Optionally add rows under **Heater display names** in Signal K. This example
+labels two heaters and leaves the third displayed as `workshop`.
+
+```json
+{
+  "heaterNames": [
+    {"heaterId": "cabin", "name": "Main cabin"},
+    {"heaterId": "aft", "name": "Aft cabin"}
+  ]
+}
+```
+
+The ID determines the command path, history and schedule. Labels do not
+filter access. The plugin control switch applies to all heaters, subject
+to each controller binding's permissions. When a selected heater disappears,
+select another explicitly before issuing a command.

@@ -12,10 +12,10 @@ controller credentials. Missing credentials are expected in that job.
 
 - Run `npm ci` and `npm test` for a fresh build and the local loopback tests.
 - Run `npm run format:check` and `npm run coverage` after building. The project
-  sets an 85% line coverage floor for the compiled adapter. Browser and Python
+  tests a burst of 300 heater updates during startup and sets an 85% line coverage floor for the compiled adapter. Browser and Python
   code are tested separately.
 - Run `npm run test:browser` with Chrome and the sibling controller checkout.
-  This exercises the dashboard against two simulated heaters, including
+  This exercises the dashboard against twelve simulated heaters, including heater removal and
   competing profile edits. CI pins the controller revision for repeatability.
 - `npm run test:integration` uses SIGNALK_URL from the isolated server job.
   It expects a fresh local test server with this package installed and enabled.

@@ -26,6 +26,12 @@ writeFileSync(
     heaters: {
       first: { connector: "simulator" },
       second: { connector: "simulator" },
+      ...Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [
+          "other_" + i,
+          { connector: "simulator" },
+        ]),
+      ),
     },
   }),
   { mode: 0o600 },
@@ -118,7 +124,11 @@ try {
     if (i === 99) throw Error("Simulator did not start");
     await delay(100);
   }
-  p.start({ port, allowControl: true });
+  p.start({
+    port,
+    allowControl: true,
+    heaterNames: [{ heaterId: "second", name: "Aft cabin" }],
+  });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage();
   const errors = [];
@@ -129,6 +139,11 @@ try {
   page.setDefaultTimeout(12000);
   await page.goto("http://127.0.0.1:" + host.address().port);
   await page.getByText(/Simulator · Controls available/).waitFor();
+  assert.equal(await page.locator("#device option").count(), 12);
+  assert.equal(
+    await page.locator("#device option[value=second]").textContent(),
+    "Aft cabin (second)",
+  );
   await page.selectOption("#device", "second");
   await page.waitForFunction(
     () =>
@@ -169,8 +184,24 @@ try {
       ),
     );
   }
+  await page.route(
+    "**/plugins/signalk-diesel-heater/heaters",
+    async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      state.heaters = state.heaters.filter((d) => d.heaterId !== "second");
+      await route.fulfill({ response, json: state });
+    },
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#device").value === "" &&
+      document.querySelector("#actions").disabled,
+  );
+  assert.equal(await page.locator("#measurements").textContent(), "");
+  assert.equal(await page.locator("#zone").isDisabled(), true);
   assert.deepEqual(errors, []);
-  console.log("Two-device browser integration passed");
+  console.log("Twelve-device browser integration passed");
 } finally {
   await browser?.close();
   p.stop();

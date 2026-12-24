@@ -120,6 +120,11 @@ export function getOpenApi() {
           properties: {
             apiVersion: { type: "integer", enum: [1] },
             heaterId: device.schema,
+            displayName: {
+              type: "string",
+              description:
+                "Optional dashboard label. Use heaterId for routing.",
+            },
             connected: { type: "boolean" },
             observedAt: { ...stamp, nullable: true },
             state: { type: "string" },

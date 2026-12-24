@@ -61,7 +61,13 @@ function host(t, extra = {}) {
   }
   return { instance, deltas, errors, statuses, handlers, get };
 }
-async function setup(t, writable = false, extra = {}) {
+async function setup(
+  t,
+  writable = false,
+  extra = {},
+  options = {},
+  burst = [],
+) {
   const ctx = host(t, extra);
   process.env.DIESEL_HEATER_TOKEN = token;
   const requests = [],
@@ -80,8 +86,13 @@ async function setup(t, writable = false, extra = {}) {
       auth: req.headers.authorization,
       body: raw ? JSON.parse(raw) : null,
     });
-    if (req.url === "/v1/heaters")
+    if (req.url === "/v1/heaters") {
+      if (clients.length === 1 && burst.length) {
+        burst.forEach((s, i) => send(i + 1, s));
+        await wait(150);
+      }
       return res.end(JSON.stringify(fixture.snapshots));
+    }
     res.writeHead(fixture.code).end(JSON.stringify(fixture.result));
   });
   const ws = new WebSocketServer({ server, path: "/v1/events" });
@@ -97,7 +108,11 @@ async function setup(t, writable = false, extra = {}) {
     server.close();
   });
   const port = server.address().port;
-  ctx.instance.start({ port, ...(writable ? { allowControl: true } : {}) });
+  ctx.instance.start({
+    port,
+    ...options,
+    ...(writable ? { allowControl: true } : {}),
+  });
   await until(() => ctx.statuses.length === 1);
   function send(sequence, data, type = "snapshot") {
     clients
@@ -285,4 +300,67 @@ test("metadata storage failure does not interrupt the data stream", async (t) =>
   await until(() => errors.some((x) => x.includes("metadata")));
   send(1, demo);
   await until(() => deltas.length === 2);
+});
+
+test("large startup burst preserves independent heater IDs and optional labels", async (t) => {
+  const burst = Array.from({ length: 300 }, (_, i) => ({
+    ...demo,
+    heaterId: "unit_" + i,
+  }));
+  const labels = burst.map(({ heaterId }) => ({ heaterId, name: "Cabin" }));
+  const { get, handlers, requests, instance } = await setup(
+    t,
+    true,
+    {},
+    { heaterNames: labels },
+    burst,
+  );
+  assert.equal(instance.schema.properties.heaterNames.maxItems, undefined);
+  const { heaters } = (await get()).body;
+  assert.equal(heaters.length, 301);
+  assert.equal(
+    heaters.find((d) => d.heaterId === "unit_299").displayName,
+    "Cabin",
+  );
+  assert.equal(
+    heaters.find((d) => d.heaterId === "demo").displayName,
+    undefined,
+  );
+  const path = "environment.heaters.unit_299.targetTemperature";
+  const { context, fn } = handlers.get(path);
+  const result = await new Promise((resolve) => {
+    const r = fn(context, path, 294.15, resolve);
+    if (r.state !== "PENDING") resolve(r);
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(requests.at(-1).url, "/v1/heaters/unit_299/commands");
+});
+test("invalid or repeated heater labels stop configuration before connecting", async (t) => {
+  const { instance, errors } = host(t);
+  process.env.DIESEL_HEATER_TOKEN = token;
+  const a = { heaterId: "demo", name: "Cabin" };
+  for (const heaterNames of [
+    [a, a],
+    [{ ...a, name: " " }],
+    [{ name: "Unknown" }],
+    {},
+  ])
+    instance.start({ heaterNames });
+  assert.equal(errors.length, 4);
+});
+test("removed heaters cannot receive commands after reconnect", async (t) => {
+  const { get, clients, fixture, handlers, statuses } = await setup(t, true);
+  fixture.snapshots = [{ ...demo, heaterId: "aft" }];
+  clients[0].socket.close();
+  await until(() => statuses.length === 2);
+  assert.deepEqual(
+    (await get()).body.heaters.map((d) => d.heaterId),
+    ["aft"],
+  );
+  const path = prefix + "targetTemperature";
+  assert.equal(
+    handlers.get(path).fn("vessels.self", path, 290.15).statusCode,
+    503,
+  );
+  assert.equal((await get("/heaters/:id/profile", "demo")).status, 404);
 });

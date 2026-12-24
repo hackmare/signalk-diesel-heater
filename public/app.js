@@ -1,7 +1,8 @@
 "use strict";
 const el = (id) => document.getElementById(id);
 const api = "/plugins/signalk-diesel-heater/heaters";
-let selected = "",
+let selected = null,
+  choices = "",
   device = null,
   spec = null,
   canWrite = false,
@@ -31,6 +32,7 @@ function controls() {
   el("actions").disabled = busy || !canWrite;
   el("profile").disabled = busy || !canWrite || !spec;
   el("device").disabled = busy;
+  el("reload").disabled = busy || !device;
   const ops = device?.capabilities.operations || [];
   for (const b of el("actions").querySelectorAll("button")) {
     const key = b.dataset.op;
@@ -77,19 +79,31 @@ function display() {
 async function refresh() {
   try {
     const state = await get(api);
-    if (!state.heaters.length) throw Error("No heaters available");
-    if (!state.heaters.some((d) => d.heaterId === selected)) selected = "";
-    const ids = state.heaters.map((d) => d.heaterId);
-    if (
-      JSON.stringify(ids) !==
-      JSON.stringify([...el("device").options].map((o) => o.value))
-    ) {
-      el("device").replaceChildren(...ids.map((id) => new Option(id, id)));
+    if (selected === null && state.heaters.length)
+      selected = state.heaters[0].heaterId;
+    const next = state.heaters.find((d) => d.heaterId === selected);
+    if (!next && selected) clearSelection("");
+    const labels = state.heaters.map(({ heaterId, displayName }) => [
+      heaterId,
+      displayName ? displayName + " (" + heaterId + ")" : heaterId,
+    ]);
+    if (!next) labels.unshift(["", "Select a heater"]);
+    const list = JSON.stringify(labels);
+    if (list !== choices) {
+      const options = document.createDocumentFragment();
+      for (const [id, label] of labels) options.append(new Option(label, id));
+      el("device").replaceChildren(options);
+      choices = list;
     }
-    const reset = !selected;
-    if (reset) selected = el("device").value || ids[0];
-    el("device").value = selected;
-    device = state.heaters.find((d) => d.heaterId === selected);
+    el("device").value = selected || "";
+    if (!next) {
+      el("link").textContent = state.heaters.length
+        ? "Select a heater"
+        : "No heaters available";
+      return;
+    }
+    const reset = !device;
+    device = next;
     canWrite = state.healthy && state.writable && device.connected;
     display();
     if (reset) load();
@@ -103,7 +117,7 @@ async function refresh() {
   }
 }
 async function put(field, value, out) {
-  if (!canWrite || busy) return;
+  if (!canWrite || busy || device?.heaterId !== selected) return;
   const id = selected;
   if (
     !device.capabilities.simulated &&
@@ -148,12 +162,15 @@ async function put(field, value, out) {
       throw Object.assign(Error(r.message || "Unconfirmed"), {
         status: r.statusCode,
       });
+    if (id !== selected) return;
     if (field === "profile") await profile();
+    if (id !== selected) return;
     out.textContent =
       id +
       " · " +
       (field === "profile" ? "Profile saved" : "Verified " + field);
   } catch (e) {
+    if (id !== selected) return;
     out.textContent =
       field === "profile" && e.status === 409
         ? "Profile changed. Reload saved before editing again."
@@ -259,6 +276,7 @@ async function profile() {
     spec = p;
     el("saved").textContent = "Revision " + p.revision;
   } catch {
+    if (version !== loading || id !== selected) return;
     el("saved").textContent = "Profile unavailable";
   }
   controls();
@@ -340,6 +358,7 @@ function charts() {
   }
 }
 async function readHistory() {
+  if (!selected) return;
   const id = selected;
   try {
     const logs = await get(api + "/" + id + "/history");
@@ -369,7 +388,7 @@ async function readHistory() {
         ),
     );
   } catch {
-    el("range").textContent = "History unavailable";
+    if (id === selected) el("range").textContent = "History unavailable";
   }
 }
 function load() {
@@ -389,12 +408,28 @@ function load() {
   profile();
   readHistory();
 }
-el("device").onchange = () => {
-  selected = el("device").value;
+function clearSelection(id) {
+  selected = id;
   canWrite = false;
+  device = spec = null;
+  loading++;
+  samplesHistory = [];
+  charts();
+  for (const key of [
+    "log",
+    "measurements",
+    "level",
+    "entries",
+    "windows",
+    "saved",
+    "result",
+  ])
+    el(key).replaceChildren();
+  for (const key of ["temperature", "zone", "pause"]) el(key).value = "";
+  el("enabled").checked = false;
+  el("link").textContent = "Loading heater…";
   controls();
-  device = null;
-  selected = "";
-};
+}
+el("device").onchange = () => clearSelection(el("device").value);
 window.addEventListener("resize", charts);
 refresh();
