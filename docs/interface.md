@@ -120,6 +120,10 @@ check. A check phase raises a Signal K notification requiring local attention.
 
 **Do not run remotely.** The authorized Signal K PUT action `maintenance`
 forwards the controller maintenance request. All actions require the latest
-maintenance revision and explicit on-site acknowledgement. Begin also requires
+maintenance revision. Cycle operations require explicit on-site acknowledgement.
+The separate `configure` action takes `durationMinutes` and `intervalHours`
+while idle. It preserves the accumulated time. The dashboard displays
+`reminderDue` as a reminder and publishes it at `environment.heaters.<id>.cleaningDue`
+(boolean or null for unsupported controllers). Begin also requires
 a fresh observation timestamp, previous gear and whole minutes. The controller
 handles timing and readback. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).

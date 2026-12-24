@@ -244,7 +244,17 @@ try {
   await page.getByText(/first · Verified start/).waitFor();
   await page.click("[data-op=mode][value=gear]");
   await page.getByText(/Ready · Return to gear 4/).waitFor();
+  assert.equal(await page.inputValue("#minutes"), "20");
+  assert.equal(await page.inputValue("#interval"), "100");
+  await page.fill("#interval", "12");
   await page.fill("#minutes", "1");
+  await page.click("#saveCycle");
+  await page.getByText(/Settings saved/).waitFor();
+  await page.getByText(/Every 12 operating hours/).waitFor();
+  await page.reload();
+  await page.getByText(/Ready · Return to gear 4/).waitFor();
+  assert.equal(await page.inputValue("#interval"), "12");
+  assert.equal(await page.inputValue("#minutes"), "1");
   assert(await page.locator("#begin").isDisabled());
   await page.check("#attended");
   page.once("dialog", (dialog) => dialog.dismiss());
@@ -256,7 +266,7 @@ try {
   await page.click("#end");
   await page.getByText(/Ready · Return to gear 4/).waitFor();
   assert(!(await page.isChecked("#attended")));
-  await page.fill("#minutes", "1");
+  assert.equal(await page.inputValue("#minutes"), "1");
   await page.check("#attended");
   await page.click("#begin");
   await page.getByText(/s remaining/).waitFor();
@@ -266,6 +276,10 @@ try {
   await page.click("#complete");
   await page.getByText(/Last confirmed cleaning/).waitFor();
   await page.getByText(/0 h 0 min since confirmed/).waitFor();
+  await page.click("#tbPreset");
+  assert.equal(await page.inputValue("#minutes"), "20");
+  assert.equal(await page.inputValue("#interval"), "100");
+  assert(await page.locator("#begin").isDisabled());
   assert.deepEqual(errors, []);
   console.log("Twelve-device browser integration passed");
 } finally {

@@ -50,9 +50,10 @@ function controls() {
       (key === "targetTemperature" && device.mode === "gear");
   }
 }
+let settingsKey;
 function resetCycleForm() {
   el("attended").checked = false;
-  el("minutes").value = "";
+  settingsKey = null;
   el("cycleResult").textContent = "";
 }
 
@@ -70,9 +71,47 @@ function cycleControls() {
     d.capabilities.gearRange?.[1] === 10 &&
     d.capabilities.operations.includes("setGear");
   el("cycle").disabled = busy || !canWrite || !m;
-  el("beginOptions").hidden = el("begin").hidden = !idle;
+  const supported =
+    Number.isInteger(m?.intervalHours) && Number.isInteger(m?.durationMinutes);
+  const key = supported ? d.heaterId + "/" + m.revision : null;
+  if (settingsKey !== key) {
+    settingsKey = key;
+    el("minutes").value = m?.durationMinutes ?? "";
+    el("interval").value = m?.intervalHours ?? "";
+    el("attended").checked = false;
+  }
+  const dirty =
+    el("minutes").valueAsNumber !== m?.durationMinutes ||
+    el("interval").valueAsNumber !== m?.intervalHours;
+  el("reminder").classList.toggle("caution", !!m?.reminderDue);
+  const remaining = supported
+    ? Math.ceil((m.intervalHours * 3600 - m.runningSeconds) / 60)
+    : 0;
+  el("reminder").textContent = !supported
+    ? m
+      ? "Update the controller to configure reminders."
+      : ""
+    : (m.reminderDue
+        ? "Cleaning due"
+        : "Next reminder in " +
+          Math.floor(remaining / 60) +
+          " h " +
+          (remaining % 60) +
+          " min") +
+      " · Every " +
+      m.intervalHours +
+      " operating hours · Reminder only";
+  el("beginOptions").hidden =
+    el("presence").hidden =
+    el("begin").hidden =
+      !idle || !supported;
+  el("saveCycle").disabled = !dirty;
+  el("attended").disabled = dirty;
   el("begin").disabled =
-    !eligible || !el("attended").checked || !el("minutes").validity.valid;
+    dirty ||
+    !eligible ||
+    !el("attended").checked ||
+    !el("minutes").validity.valid;
   el("end").hidden = m?.phase !== "running";
   el("complete").hidden = m?.phase !== "finished";
   el("dismiss").hidden = !["check", "finished"].includes(m?.phase);
@@ -121,7 +160,31 @@ function cycleControls() {
           " restored. Confirm only if you supervised the complete run.",
       }[m.phase];
 }
-el("minutes").oninput = el("attended").onchange = cycleControls;
+el("attended").onchange = cycleControls;
+el("minutes").oninput = el("interval").oninput = () => {
+  el("attended").checked = false;
+  el("cycleResult").textContent = "";
+  cycleControls();
+};
+el("tbPreset").onclick = () => {
+  el("minutes").value = "20";
+  el("interval").value = "100";
+  el("minutes").oninput();
+};
+el("saveCycle").onclick = () => {
+  if (!el("minutes").reportValidity() || !el("interval").reportValidity())
+    return;
+  put(
+    "maintenance",
+    {
+      action: "configure",
+      revision: device.maintenance.revision,
+      durationMinutes: el("minutes").valueAsNumber,
+      intervalHours: el("interval").valueAsNumber,
+    },
+    el("cycleResult"),
+  );
+};
 for (const action of ["begin", "end", "complete", "dismiss"]) {
   el(action).onclick = () => {
     if (!canWrite || busy || !device?.maintenance) return;
@@ -269,7 +332,10 @@ async function put(field, value, out) {
       });
     if (id !== selected) return;
     if (field === "maintenance") {
-      out.textContent = "";
+      out.textContent =
+        value.action === "configure"
+          ? "Settings saved. Heating unchanged."
+          : "";
       return;
     }
     if (field === "profile") await profile();
@@ -282,7 +348,9 @@ async function put(field, value, out) {
     if (id !== selected) return;
     out.textContent =
       field === "maintenance"
-        ? "Unconfirmed. Check the physical heater now."
+        ? value.action === "configure"
+          ? "Settings not confirmed. Reload before editing."
+          : "Unconfirmed. Check the physical heater now."
         : field === "profile" && e.status === 409
           ? "Profile changed. Reload saved before editing again."
           : e.message + " · Check the reported state before retrying.";

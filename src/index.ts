@@ -10,6 +10,7 @@ type Snapshot = {
   maintenance?: {
     runningSeconds: number;
     phase: string;
+    reminderDue?: boolean;
     lastCleanedAt: string | null;
   };
   connected: boolean;
@@ -227,6 +228,10 @@ function plugin(app: App) {
       {
         path: prefix + "lastCleaned",
         value: s.maintenance?.lastCleanedAt ?? null,
+      },
+      {
+        path: prefix + "cleaningDue",
+        value: s.maintenance?.reminderDue ?? null,
       },
       { path: prefix + "cleaningPhase", value: s.maintenance?.phase ?? null },
     );

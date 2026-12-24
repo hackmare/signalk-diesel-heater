@@ -15,6 +15,11 @@ export const metadata = {
     displayName: "Last cleaning",
     description: "Time of last operator-confirmed maintenance.",
   },
+  cleaningDue: {
+    displayName: "Cleaning reminder due",
+    description:
+      "Observed running time has reached this heater’s reminder interval. No heating action is triggered.",
+  },
   cleaningPhase: {
     displayName: "Manual cleaning",
     description:

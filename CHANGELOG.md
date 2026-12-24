@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Save the duration and runtime reminder interval for each heater. The TB MAX2 preset uses 20 minutes and 100 operating hours.
+
 - Add supervised manual HH10 runs, an on-site warning and persistent observed
   operating hours per heater with a maintenance-capable controller.
 

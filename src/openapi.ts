@@ -139,6 +139,19 @@ export function getOpenApi() {
             maintenance: {
               type: "object",
               properties: {
+                intervalHours: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: 2147483647,
+                  default: 100,
+                },
+                durationMinutes: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: 20,
+                  default: 20,
+                },
+                reminderDue: { type: "boolean" },
                 runningSeconds: { type: "integer", minimum: 0 },
                 trackingSince: stamp,
                 lastCleanedAt: { ...stamp, nullable: true },
