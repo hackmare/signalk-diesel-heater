@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# ci/run <job>: this repository's CI jobs, as one command, for the CI box's poller (ci/jobs.json says which jobs run,
+# when, and for which paths) and by hand from the repository root: `ci/run test`. Same shape as auvsim's ci/run.
+#
+# Jobs (`ci/run list` prints them), the Linux legs of the hosted workflows:
+#   test       checks.yml: npm ci, npm test (tsc build + node --test tests/*.test.mjs).
+#   format     signalk-ci.yml's plugin-ci format check: npm run format:check (prettier).
+#   coverage   signalk-ci.yml's plugin-ci coverage: build, then npm run coverage (85 % of lines).
+#   dashboard  signalk-ci.yml's dashboard job: the plugin beside diesel-heater-controller at CONTROLLER_SHA, installed
+#              with pip into a private virtualenv, and npm run test:browser in headless Google Chrome.
+# Not here (they stay on GitHub's hosted runners for now): the plugin-ci legs on linux-arm64, macOS and Windows; Node
+# 24 and 26 (a job runs one Node: CI_NODE_MAJOR); the Signal K server integration test (npm installs
+# signalk-server@latest, which no lockfile pins).
+#
+# Host: git, tar, node + npm; dashboard also Python 3.12 and Google Chrome where Playwright's "chrome" channel looks
+# (/opt/google/chrome/chrome on Linux): tests/browser.mjs launches that channel, no other path.
+#
+# Environment (optional unless marked):
+#   CI_TMP                a private scratch folder for this job (default: a new mktemp -d, removed at the end). The
+#                         job's copy of the commit, node_modules, npm cache, virtualenv, HOME and XDG folders live
+#                         under it, so nothing reaches the checkout or the next job.
+#   CI_NODE_MAJOR         the Node major version the job requires (default 22, as checks.yml).
+#   CI_PYTHON             dashboard: the Python 3.12 to use (default python3.12, else python3 if it is 3.12).
+#   CI_CONTROLLER_REPO    dashboard, required: a local clone of hackmare/diesel-heater-controller that has
+#                         CONTROLLER_SHA. The job copies that commit with git archive; it fetches nothing from GitHub.
+#
+# The job runs the committed tree (git archive HEAD), not uncommitted changes.
+# Public repository: no docker, no secrets read, no network but the npm registry (npm ci from package-lock.json, with
+# --ignore-scripts: no locked package has an install script) and, for dashboard, PyPI (pip install of the controller,
+# which resolves its pyproject.toml ranges). A missing tool fails the job.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+cd "$ROOT"
+JOBS="test format coverage dashboard"
+# The controller commit the dashboard test runs against: keep equal to the ref in .github/workflows/signalk-ci.yml
+# (job_dashboard fails while that file names another).
+CONTROLLER_SHA="d730681243fef0f667ffb8ec15723d43e77a0924"
+PY_VERSION="3.12"
+
+say() { printf '%s\n' "$*"; }
+fail() { say "ERROR: $*"; exit 1; }
+
+OWN_TMP=""
+setup_tmp() {
+  if [ -n "${CI_TMP:-}" ]; then
+    mkdir -p "$CI_TMP"
+  else
+    CI_TMP=$(mktemp -d)
+    OWN_TMP=$CI_TMP
+  fi
+  CI_TMP=$(cd -P "$CI_TMP" && pwd -P)
+  chmod 700 "$CI_TMP"
+}
+
+cleanup() {
+  local status=$?
+  if [ -n "$OWN_TMP" ]; then rm -rf "$OWN_TMP" 2>/dev/null || true; fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+job_env() {
+  local t
+  for t in git tar node npm; do command -v "$t" >/dev/null 2>&1 || fail "no $t"; done
+  local want=${CI_NODE_MAJOR:-22} major
+  major=$(node -p 'process.versions.node.split(".")[0]')
+  [ "$major" = "$want" ] || fail "node $(node --version), not $want (CI_NODE_MAJOR)"
+  local h="$CI_TMP/home"
+  mkdir -p "$h/.cache" "$h/.config" "$h/.local/state" "$h/.npm" "$CI_TMP/tmp"
+  export HOME="$h" XDG_CACHE_HOME="$h/.cache" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state"
+  export npm_config_cache="$h/.npm" npm_config_userconfig="$h/.npmrc" npm_config_update_notifier=false
+  export npm_config_fund=false npm_config_audit=false TMPDIR="$CI_TMP/tmp"
+  say "job env: HOME and npm cache under $CI_TMP; node $(node --version), npm $(npm --version)"
+}
+
+# The committed tree, copied to $CI_TMP/work/plugin: node_modules and dist stay out of the checkout.
+copy_tree() {
+  local dest="$CI_TMP/work/plugin"
+  mkdir -p "$dest"
+  git -C "$ROOT" archive --format=tar HEAD | tar -x -C "$dest"
+  cd "$dest"
+}
+
+npm_install() {
+  say "== npm ci --ignore-scripts"
+  npm ci --ignore-scripts --no-audit --no-fund
+}
+
+job_test() {
+  job_env; copy_tree; npm_install
+  say "== npm test"
+  npm test
+}
+
+job_format() {
+  job_env; copy_tree; npm_install
+  say "== npm run format:check"
+  npm run format:check
+}
+
+job_coverage() {
+  job_env; copy_tree; npm_install
+  say "== npm run build, npm run coverage"
+  npm run build
+  npm run coverage
+}
+
+python_ok() { "$1" -c "import sys; sys.exit(sys.version_info[:2] != tuple(map(int, '$PY_VERSION'.split('.'))))" 2>/dev/null; }
+
+CHROME=""
+find_chrome() {
+  local c
+  for c in /opt/google/chrome/chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
+    if [ -x "$c" ]; then CHROME=$c; return 0; fi
+  done
+  fail "no Google Chrome where Playwright's chrome channel looks (/opt/google/chrome/chrome on Linux)"
+}
+
+job_dashboard() {
+  local pinned
+  pinned=$(grep -oE 'ref: [0-9a-f]{40}' "$ROOT/.github/workflows/signalk-ci.yml" 2>/dev/null | cut -c6- || true)
+  if [ -n "$pinned" ] && [ "$pinned" != "$CONTROLLER_SHA" ]; then
+    fail "signalk-ci.yml pins the controller at $pinned, ci/run at $CONTROLLER_SHA: make them equal"
+  fi
+  [ -n "${CI_CONTROLLER_REPO:-}" ] || fail "set CI_CONTROLLER_REPO to a local clone of diesel-heater-controller"
+  git -C "$CI_CONTROLLER_REPO" cat-file -e "$CONTROLLER_SHA^{commit}" 2>/dev/null \
+    || fail "$CI_CONTROLLER_REPO lacks commit $CONTROLLER_SHA (fetch it there first)"
+  find_chrome
+  local py=${CI_PYTHON:-} c
+  if [ -z "$py" ]; then
+    for c in "python$PY_VERSION" python3; do
+      if command -v "$c" >/dev/null 2>&1 && python_ok "$c"; then py=$c; break; fi
+    done
+  fi
+  [ -n "$py" ] && python_ok "$py" || fail "no Python $PY_VERSION (set CI_PYTHON, or install python$PY_VERSION)"
+  job_env
+  "$py" -m venv "$CI_TMP/venv"
+  export PATH="$CI_TMP/venv/bin:$PATH" PIP_CACHE_DIR="$HOME/.cache/pip" PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1
+  export PYTHONDONTWRITEBYTECODE=1
+  local ctl="$CI_TMP/work/diesel-heater-controller"
+  mkdir -p "$ctl"
+  git -C "$CI_CONTROLLER_REPO" archive --format=tar "$CONTROLLER_SHA" | tar -x -C "$ctl"
+  say "== pip install diesel-heater-controller at $CONTROLLER_SHA ($(python --version))"
+  python -m pip install -q "$ctl"
+  python3 -c 'import diesel_heater_controller' || fail "python3 on PATH can't import the controller"
+  copy_tree; npm_install
+  say "== npm run test:browser (Chrome: $CHROME)"
+  npm run test:browser
+}
+
+# ── dispatch ──────────────────────────────────────────────────────────────────────────────────────────────────
+job=${1:-}
+case "$job" in
+  list) for j in $JOBS; do echo "$j"; done; exit 0 ;;
+  ""|-h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
+case " $JOBS " in
+  *" $job "*) ;;
+  *) echo "unknown job: $job (ci/run list)" >&2; exit 2 ;;
+esac
+setup_tmp
+say "ci/run $job at $(git rev-parse --short HEAD 2>/dev/null || echo '?') in $CI_TMP"
+"job_${job//-/_}"
