@@ -1,17 +1,65 @@
 {
-  "_about": "What the CI box's poller runs for this repository (same schema as auvsim's ci/jobs.json). Each job is `ci/run <id>`. The poller reads this file from the PR's BASE commit (main), never from the PR itself, so a PR can't drop its own checks. when: pr (a PR whose changes match paths), main (a push to main matching paths). Paths use GitHub's glob rules (** crosses folders). These are the Linux, Node 22 legs of checks.yml and signalk-ci.yml; the linux-arm64, macOS and Windows legs, Node 24/26 and the Signal K server integration test stay on GitHub's hosted runners for now (ci/run's header). dashboard needs CI_CONTROLLER_REPO (a local clone of diesel-heater-controller) and Google Chrome on the box.",
+  "_about": "What the CI box's poller runs for this repository (same schema as auvsim's ci/jobs.json). Each job is `ci/run <id>`. The poller reads this file from the PR's BASE commit (main), never from the PR itself, so a PR can't drop its own checks. when: pr (a PR whose changes match paths), main (a push to main matching paths). Paths use GitHub's glob rules (** crosses folders). These are the Linux, Node 22 legs of checks.yml and signalk-ci.yml; the linux-arm64, macOS and Windows legs, Node 24/26 and the Signal K server integration test stay on GitHub's hosted runners for now (ci/run's header). The dashboard job (ci/run dashboard) is not listed yet: the box has no Google Chrome and no controller clone, so it stays on GitHub's hosted runner until they are set up.",
   "schema": 1,
   "jobs": [
-    {"id": "test", "name": "build + unit tests (Node 22)", "timeout_minutes": 10, "when": ["pr", "main"],
-     "paths": ["src/**", "tests/**", "public/**", "docs/**", "README.md", "CHANGELOG.md", "package.json", "package-lock.json",
-               "tsconfig.json", "ci/**"]},
-    {"id": "format", "name": "prettier check", "timeout_minutes": 10, "when": ["pr", "main"],
-     "paths": ["src/**", "tests/**", "public/**", "package.json", "package-lock.json", "ci/**"]},
-    {"id": "coverage", "name": "coverage (85 % of lines)", "timeout_minutes": 10, "when": ["pr", "main"],
-     "paths": ["src/**", "tests/**", "public/**", "docs/**", "README.md", "CHANGELOG.md", "package.json", "package-lock.json",
-               "tsconfig.json", "ci/**"]},
-    {"id": "dashboard", "name": "dashboard in Chrome with the controller", "timeout_minutes": 10, "when": ["pr", "main"],
-     "paths": ["src/**", "tests/**", "public/**", "package.json", "package-lock.json", "tsconfig.json",
-               ".github/workflows/signalk-ci.yml", "ci/**"]}
+    {
+      "id": "test",
+      "name": "build + unit tests (Node 22)",
+      "timeout_minutes": 10,
+      "when": [
+        "pr",
+        "main"
+      ],
+      "paths": [
+        "src/**",
+        "tests/**",
+        "public/**",
+        "docs/**",
+        "README.md",
+        "CHANGELOG.md",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "ci/**"
+      ]
+    },
+    {
+      "id": "format",
+      "name": "prettier check",
+      "timeout_minutes": 10,
+      "when": [
+        "pr",
+        "main"
+      ],
+      "paths": [
+        "src/**",
+        "tests/**",
+        "public/**",
+        "package.json",
+        "package-lock.json",
+        "ci/**"
+      ]
+    },
+    {
+      "id": "coverage",
+      "name": "coverage (85 % of lines)",
+      "timeout_minutes": 10,
+      "when": [
+        "pr",
+        "main"
+      ],
+      "paths": [
+        "src/**",
+        "tests/**",
+        "public/**",
+        "docs/**",
+        "README.md",
+        "CHANGELOG.md",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "ci/**"
+      ]
+    }
   ]
 }
