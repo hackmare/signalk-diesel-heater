@@ -2,8 +2,8 @@
 
 This guide targets the systemd service running as the local user with
 `~/diesel-heater/.venv` and `~/diesel-heater/private/config.json`. It updates
-the separate Python controller first, then the Signal K plugin. Keep the
-existing Bluetooth connector, token, PIN files and Signal K settings.
+the separate Python controller and Bluetooth connector first, then the Signal K
+plugin. Keep the existing token, PIN files and Signal K settings.
 Signal K Server itself needs only a restart after the plugin update.
 
 ## 1. Check the installation
@@ -52,16 +52,21 @@ import diesel_heater_hcalory_ble
 PY
 stage=$(mktemp -d "$PWD/upgrade-0.2.0-XXXXXXXX")
 echo "Keep this backup path for rollback: $stage"
-commit=093fde5436ec18d6f7c2b2aeb4db7103fdd002ea
+commit=d730681243fef0f667ffb8ec15723d43e77a0924
 git clone -q https://github.com/hackmare/diesel-heater-controller.git "$stage/src"
 git -C "$stage/src" checkout -q --detach "$commit"
 test "$(git -C "$stage/src" rev-parse HEAD)" = "$commit"
 .venv/bin/python -m pip wheel --no-deps -w "$stage" "$stage/src"
+connector_commit=e9921e4d90ab0ca270411d706a9fd47d60375e14
+git clone -q https://github.com/hackmare/diesel-heater-hcalory-ble.git "$stage/connector"
+git -C "$stage/connector" checkout -q --detach "$connector_commit"
+test "$(git -C "$stage/connector" rev-parse HEAD)" = "$connector_commit"
+.venv/bin/python -m pip wheel --no-deps -w "$stage" "$stage/connector"
 sudo -v
 sudo systemctl stop diesel-heater-controller
 trap 'sudo systemctl start diesel-heater-controller' EXIT
 cp -a .venv private "$stage/"
-if ! .venv/bin/python -m pip install --no-deps --force-reinstall "$stage"/diesel_heater_controller-*.whl ||
+if ! .venv/bin/python -m pip install --no-deps --force-reinstall "$stage"/diesel_heater_controller-*.whl "$stage"/diesel_heater_hcalory_ble-*.whl ||
    ! .venv/bin/python -m pip check ||
    ! .venv/bin/python -c 'import diesel_heater_controller.profiles, diesel_heater_hcalory_ble'
 then
