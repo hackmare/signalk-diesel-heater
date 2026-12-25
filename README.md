@@ -10,6 +10,8 @@ a target, power level, mode, start, stop or temperature schedule.
 The controller owns the device connections, schedules and command history.
 Installing the plugin alone does not install Python or connect to Bluetooth.
 
+Upgrading an existing installation? Follow the [OpenPlotter upgrade guide](docs/openplotter-upgrade.md) for version 0.2.0.
+
 ## Try it with a simulator
 
 1. Use a separate test installation of Signal K Server with Node.js 22.15+
