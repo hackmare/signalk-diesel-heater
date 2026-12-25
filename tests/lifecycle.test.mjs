@@ -256,11 +256,29 @@ test("restart in read-only mode blocks old handlers and ignores previous socket"
 });
 
 test("a sequence gap marks observations stale and resynchronizes from HTTP", async (t) => {
-  const { clients, errors, send, fixture, get, requests, statuses, handlers } =
-    await setup(t, true);
+  const {
+    clients,
+    errors,
+    send,
+    fixture,
+    get,
+    requests,
+    statuses,
+    handlers,
+    deltas,
+  } = await setup(t, true);
   send(1, { heaterId: "demo", status: "missed" }, "command");
   await until(() => errors.some((s) => s.includes("missed")));
-  fixture.snapshots = [{ ...demo, targetC: 20 }];
+  fixture.snapshots = [
+    {
+      ...demo,
+      targetC: 20,
+      health: {
+        controllerRestarts: 1,
+        controllerStartedAt: new Date().toISOString(),
+      },
+    },
+  ];
   send(3, { ...demo, targetC: 31 });
   await until(() => errors.includes("Controller disconnected"));
   const stale = (await get()).body;
@@ -273,6 +291,14 @@ test("a sequence gap marks observations stale and resynchronizes from HTTP", asy
   );
   await until(() => statuses.length === 2);
   assert.equal(clients.length, 2);
+  assert.match(
+    deltas
+      .at(-1)
+      .delta.updates[0].values.find(
+        (v) => v.path === "notifications.environment.heaterHealth.demo",
+      ).value.message,
+    /Controller restarted/,
+  );
   assert.equal((await get()).body.heaters[0].targetC, 20);
   assert.deepEqual(
     requests.map((r) => r.method),
@@ -288,7 +314,7 @@ test("default metadata describes every published heater field once per device", 
       return false; // The server may already have an operator preference.
     },
   });
-  await until(() => calls.size === 16);
+  await until(() => calls.size === 29);
   for (const { path } of deltas[0].delta.updates[0].values.filter((v) =>
     v.path.startsWith(prefix),
   )) {
@@ -306,7 +332,7 @@ test("default metadata describes every published heater field once per device", 
   }
   send(1, demo);
   send(2, { ...demo, heaterId: "aft" });
-  await until(() => calls.size === 32);
+  await until(() => calls.size === 58);
   assert.ok(
     calls.get("environment.heaters.aft.state")[0].displayName.includes("aft"),
   );
@@ -385,4 +411,91 @@ test("removed heaters cannot receive commands after reconnect", async (t) => {
     503,
   );
   assert.equal((await get("/heaters/:id/profile", "demo")).status, 404);
+});
+
+test("watchdog distinguishes a stalled scanner from a completed scan and clears on recovery", async (t) => {
+  const { send, deltas, get } = await setup(t);
+  const alert = () =>
+    deltas
+      .at(-1)
+      .delta.updates[0].values.find(
+        (v) => v.path === "notifications.environment.heaters.demo",
+      ).value;
+  send(1, {
+    ...demo,
+    connected: false,
+    linkIssue: "discovery_start_timeout",
+    consecutiveFailures: 2,
+  });
+  await until(() => deltas.length === 2);
+  assert.match(alert().message, /discovery stalled/);
+  const status = (await get()).body;
+  assert.equal(status.healthy, true);
+  assert.equal(status.heaters[0].consecutiveFailures, 2);
+  assert.match(status.heaters[0].linkMessage, /discovery stalled/);
+  send(2, { ...demo, connected: false, linkIssue: "device_not_seen" });
+  await until(() => deltas.length === 3);
+  assert.match(alert().message, /Scan completed/);
+  send(3, demo);
+  await until(() => deltas.length === 4);
+  assert.equal(alert(), null);
+});
+test("silent socket closes and reconnects without issuing commands", async (t) => {
+  const { clients, requests, errors, statuses, get } = await setup(t, true);
+  clients[0].socket.pong = () => {};
+  await wait(5500);
+  await until(() => errors.includes("Controller disconnected"));
+  assert.equal(
+    (await get()).body.heaters[0].linkMessage,
+    "Controller disconnected",
+  );
+  await until(() => statuses.length === 2);
+  assert.equal((await get()).body.healthy, true);
+  assert.ok(requests.every((r) => r.method === "GET"));
+});
+
+test("Bluetooth service failures and restarts publish independently of heater alarms", async (t) => {
+  const { send, deltas, get } = await setup(t);
+  const values = () =>
+    Object.fromEntries(
+      deltas.at(-1).delta.updates[0].values.map((v) => [v.path, v.value]),
+    );
+  const alert = "notifications.environment.heaterHealth.demo";
+  const at = new Date().toISOString();
+  const h = {
+    heaterId: "demo",
+    controllerStartedAt: at,
+    controllerRestarts: 0,
+    bluetoothRestarts: 0,
+    at,
+    lastIssue: "bluetooth_down",
+    lastIssueAt: at,
+  };
+  send(1, { ...h, event: "bluetooth_down", bluetoothState: "down" }, "health");
+  await until(() => deltas.length === 2);
+  assert.match(values()[alert].message, /Bluetooth service stopped/);
+  assert.equal(values()["notifications.environment.heaters.demo"], null);
+  send(
+    2,
+    { ...h, event: "bluetooth_active", bluetoothState: "active" },
+    "health",
+  );
+  await until(() => deltas.length === 3);
+  assert.equal(values()[alert], null);
+  send(
+    3,
+    {
+      ...h,
+      event: "bluetooth_restart",
+      bluetoothState: "active",
+      bluetoothRestarts: 1,
+      bluetoothRestartAt: at,
+    },
+    "health",
+  );
+  await until(() => deltas.length === 4);
+  assert.match(values()[alert].message, /Bluetooth service restarted/);
+  assert.equal(values()[prefix + "bluetoothRestarts"], 1);
+  assert.equal(values()[prefix + "lastIssue"], "bluetooth_down");
+  assert.equal((await get()).body.heaters[0].health.event, "bluetooth_restart");
 });

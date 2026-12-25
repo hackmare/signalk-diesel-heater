@@ -236,11 +236,38 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
 }
 function display() {
   const d = device;
+  const h = d.health;
+  el("healthPanel").hidden = !h;
+  el("healthSummary").textContent = h
+    ? [
+        "Controller started " +
+          new Date(h.controllerStartedAt).toLocaleString(),
+        "Controller restarts " + h.controllerRestarts,
+        "Bluetooth service " + (h.bluetoothState ?? "unmonitored"),
+        "Observed Bluetooth restarts " + h.bluetoothRestarts,
+        "Heater reconnections " + h.reconnections,
+        ...(h.lastIssue
+          ? [
+              "Last issue " +
+                h.lastIssue.replaceAll("_", " ") +
+                " at " +
+                new Date(h.lastIssueAt).toLocaleString(),
+            ]
+          : []),
+      ].join(" · ")
+    : "";
   const show = (n, u = "") => (n == null ? "—" : n + u);
   el("link").textContent = [
     d.capabilities.simulated ? "Simulator" : "Physical heater",
     canWrite ? "Controls available" : "Read only",
-    d.connected ? "Connected" : "Disconnected · stale readings",
+    d.connected
+      ? "Connected"
+      : (d.linkMessage || "Disconnected") + " · stale readings",
+    ...(!d.connected &&
+    d.consecutiveFailures &&
+    d.linkMessage !== "Controller disconnected"
+      ? ["Failed attempts: " + d.consecutiveFailures]
+      : []),
     d.observedAt || "Awaiting data",
   ].join(" · ");
   el("measurements").replaceChildren();
@@ -282,9 +309,11 @@ async function refresh() {
     }
     el("device").value = selected || "";
     if (!next) {
-      el("link").textContent = state.heaters.length
-        ? "Select a heater"
-        : "No heaters available";
+      el("link").textContent = !state.healthy
+        ? "Controller unavailable · awaiting connection"
+        : state.heaters.length
+          ? "Select a heater"
+          : "No heaters available";
       return;
     }
     const reset = !device;
@@ -308,7 +337,16 @@ async function refresh() {
     if (++ticks % 5 === 0) readHistory();
   } catch (e) {
     canWrite = false;
-    el("link").textContent = "Offline · readings stale · " + e.message;
+    if (e.status === 401) {
+      const signIn = node("a", "Sign in to Signal K");
+      signIn.href =
+        "/admin/#/login?redirect=" +
+        encodeURIComponent(location.pathname + location.search);
+      el("link").replaceChildren(
+        "Authentication required · readings stale · ",
+        signIn,
+      );
+    } else el("link").textContent = "Offline · readings stale · " + e.message;
   } finally {
     controls();
     setTimeout(refresh, 2000);
@@ -1003,9 +1041,31 @@ function charts() {
     }
   }
 }
+async function readHealth(id) {
+  try {
+    const events = await get(api + "/" + id + "/health");
+    if (id !== selected) return;
+    el("healthLog").replaceChildren(
+      ...events
+        .slice(0, 8)
+        .map((e) =>
+          node(
+            "li",
+            new Date(e.at).toLocaleString() +
+              " · " +
+              e.event.replaceAll("_", " "),
+          ),
+        ),
+    );
+  } catch {
+    if (id === selected)
+      el("healthLog").replaceChildren(node("li", "Health history unavailable"));
+  }
+}
 async function readHistory() {
   if (!selected) return;
   const id = selected;
+  if (device?.health) readHealth(id);
   try {
     const logs = await get(api + "/" + id + "/history");
     if (id !== selected) return;
@@ -1067,6 +1127,8 @@ function load() {
   readHistory();
 }
 function clearSelection(id) {
+  el("healthPanel").hidden = true;
+  el("healthLog").replaceChildren();
   resetCycleForm();
   selected = id;
   canWrite = false;
