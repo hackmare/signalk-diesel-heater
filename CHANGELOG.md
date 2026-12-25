@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- Report Bluetooth connection failures, controller and Bluetooth service restarts,
+  recovery attempts and reconnections. Show recent health history per heater.
+
 - Create named profiles with independent activation calendars per heater.
   Switching profiles cancels future commands from the previous profile, including stops.
 - Schedule dated and recurring starts and stops, timed temperature overrides
