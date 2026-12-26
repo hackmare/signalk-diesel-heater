@@ -490,6 +490,11 @@ try {
     );
   }
   await view("schedule");
+  if (beforeCleaning.maintenance?.thermostatStart) {
+    // The schedule was saved via the API, so reload the dashboard's edit revision.
+    await page.click("#reload");
+    await page.locator("#entries .entry").first().waitFor();
+  }
   await page.fill("#newName", "Away");
   await page.click("#newProfile");
   await page.getByText(/Profile created/).waitFor();
