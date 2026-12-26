@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Start an attended HH10 run directly from thermostat mode when the controller
+  supports it. Verify the temporary mode change and restore the previous
+  thermostat target and automatic start/stop setting afterward.
+- Retain the gear-mode workflow for older controllers. Report unconfirmed
+  transitions as requiring a physical check.
+- Allow extra time for the verified multi-command maintenance operation.
+
 ## 0.3.0
 
 - Introduce a responsive thermostat overview with a large reported target or

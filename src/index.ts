@@ -154,7 +154,12 @@ function plugin(app: App) {
       method,
       headers,
       redirect: "error",
-      signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)]),
+      signal: AbortSignal.any([
+        lifetime.signal,
+        AbortSignal.timeout(
+          method === "PUT" && path.endsWith("/maintenance") ? 40000 : 12000,
+        ),
+      ]),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 409 && method === "PUT") {

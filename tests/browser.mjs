@@ -429,6 +429,38 @@ try {
   assert.equal(await page.inputValue("#minutes"), "20");
   assert.equal(await page.inputValue("#interval"), "100");
   assert(await page.locator("#begin").isDisabled());
+  const beforeCleaning = await (
+    await fetch(url.replace("second/profile", "first"), { headers })
+  ).json();
+  if (beforeCleaning.maintenance?.thermostatStart) {
+    await view("overview");
+    await page.click("[data-op=mode][value=thermostat]");
+    await page.locator("#targetControl").waitFor();
+    await view("maintenance");
+    await page.fill("#minutes", "1");
+    await page.fill("#interval", "12");
+    await page.getByText(/Ready · Return to thermostat/).waitFor();
+    await page.check("#attended");
+    assert(!(await page.locator("#begin").isDisabled()));
+    await page.click("#begin");
+    await page.getByText(/s remaining · Return to thermostat/).waitFor();
+    const active = await (
+      await fetch(url.replace("second/profile", "first"), { headers })
+    ).json();
+    assert.equal(active.mode, "gear");
+    assert.equal(active.gear, 10);
+    await page.click("#end");
+    await page.getByText(/Ready · Return to thermostat/).waitFor();
+    const restored = await (
+      await fetch(url.replace("second/profile", "first"), { headers })
+    ).json();
+    assert.equal(restored.mode, "thermostat");
+    assert.equal(restored.targetC, active.maintenance.previousTargetC);
+    assert.equal(
+      restored.autoStartStop,
+      active.maintenance.previousAutoStartStop,
+    );
+  }
   await view("schedule");
   await page.fill("#newName", "Away");
   await page.click("#newProfile");
