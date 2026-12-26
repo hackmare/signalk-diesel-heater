@@ -15,7 +15,7 @@
   ],
   "signalk": {
     "displayName": "Diesel heaters",
-    "appIcon": "./public/heater.svg"
+    "appIcon": "./heater.svg"
   },
   "engines": {
     "node": ">=22.15"
