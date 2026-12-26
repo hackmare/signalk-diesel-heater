@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Introduce a responsive thermostat overview with a large reported target or
+  power level, cabin temperature and mode-specific controls.
+- Separate the schedule, telemetry history, maintenance and connection health
+  into dedicated views. Keep connection status and active cleaning warnings
+  visible throughout the interface.
+- Allow the target to be adjusted with plus and minus buttons before explicitly
+  applying it. Existing controller permissions and command confirmations remain
+  in effect.
+- Compatible with the controller and connector installed for version 0.2.0.
+
 ## 0.2.0
 
 - Report Bluetooth connection failures, controller and Bluetooth service restarts,
