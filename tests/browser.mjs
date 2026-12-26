@@ -137,6 +137,11 @@ try {
     errors.push(e);
   });
   page.setDefaultTimeout(12000);
+  async function view(name) {
+    await page.locator(".view-nav [data-view=" + name + "]").click();
+    assert(await page.locator("#view-" + name).isVisible());
+    assert.equal(await page.locator(".view:not([hidden])").count(), 1);
+  }
   const heaterApi = "**/plugins/signalk-diesel-heater/heaters";
   await page.route(heaterApi, (route) => route.fulfill({ status: 401 }), {
     times: 1,
@@ -178,6 +183,7 @@ try {
   const snapshots = await (
     await fetch(url.replace("/second/profile", ""), { headers })
   ).json();
+  await view("diagnostics");
   if (snapshots.find((s) => s.heaterId === "second").health) {
     await page
       .locator("#healthLog")
@@ -191,10 +197,45 @@ try {
   } else {
     assert(await page.locator("#healthPanel").isHidden());
   }
-  await page.fill("#temperature", "21");
+  await view("overview");
+  await page.fill("#temperature", "20");
+  await page.click("#targetUp");
+  assert.equal(await page.inputValue("#temperature"), "21");
+  const before = await (
+    await fetch(url.replace("/profile", ""), { headers })
+  ).json();
+  assert.notEqual(before.targetC, 21);
+  assert(await page.locator("#gearControl").isHidden());
   await page.click("[data-op=targetTemperature]");
   await page.getByText(/second · Verified/).waitFor();
   await page.getByText("21 °C", { exact: true }).waitFor();
+  await page.click("[data-op=start]");
+  await page.getByText(/second · Verified start/).waitFor();
+  await page
+    .locator('[data-op=mode][value=thermostat][aria-pressed="true"]')
+    .waitFor();
+  assert.equal(
+    await page
+      .locator("[data-op=mode][value=thermostat]")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  if (process.env.DIESEL_HEATER_PREVIEW_DIR) {
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.screenshot({
+      path: process.env.DIESEL_HEATER_PREVIEW_DIR + "/heater-overview.png",
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: process.env.DIESEL_HEATER_PREVIEW_DIR + "/heater-mobile.png",
+      fullPage: false,
+    });
+    await page.setViewportSize({ width: 1200, height: 850 });
+  }
+  await page.click("[data-op=stop]");
+  await page.getByText(/second · Verified stop/).waitFor();
+  await view("schedule");
   assert.equal(await page.inputValue("#zone"), "UTC");
   assert.match(
     await page.locator("#zone option").first().textContent(),
@@ -232,10 +273,13 @@ try {
   await page.click("#profile button:not([type])");
   await page.getByText("Profile saved").waitFor();
   await page.reload();
+  assert(await page.locator("#view-schedule").isVisible());
+  await view("overview");
   await page.getByText("18 °C", { exact: true }).waitFor();
   await page.selectOption("#device", "second");
-  await page.getByText("Revision 1").waitFor();
   await page.getByText("21 °C", { exact: true }).waitFor();
+  await view("schedule");
+  await page.getByText("Revision 1").waitFor();
   const plan = page.locator("#plan");
   await plan.getByText(/Disabled · America\/Vancouver/).waitFor();
   assert.match(await plan.textContent(), /07:00 · 20 °C/);
@@ -277,7 +321,9 @@ try {
   await page.click("#reload");
   await page.getByText("Revision " + (saved.revision + 1)).waitFor();
   assert.equal(await page.locator("#entries .entry").count(), 0);
+  await view("history");
   await page.waitForSelector("canvas");
+  await view("schedule");
   await plan.getByText("No saved changes").waitFor();
   const updated = await other.json();
   const due = new Date(Date.now() + 3000).toISOString();
@@ -297,6 +343,7 @@ try {
   assert.equal(scheduled.status, 200);
   await page.click("#reload");
   await plan.getByText(/Enabled · UTC/).waitFor();
+  await view("history");
   await page
     .locator("#log")
     .getByText(/Scheduled .*setTargetC 19 .*verified/)
@@ -330,12 +377,18 @@ try {
   assert.equal(await page.locator("#measurements").textContent(), "");
   assert.equal(await page.locator("#zone").isDisabled(), true);
   await page.selectOption("#device", "first");
+  await view("maintenance");
   await page.getByText(/No cleaning recorded/).waitFor();
-  await plan.getByText("No saved changes").waitFor();
   assert(await page.locator("#begin").isDisabled());
+  await view("schedule");
+  await plan.getByText("No saved changes").waitFor();
+  await view("overview");
   await page.click("[data-op=start]");
   await page.getByText(/first · Verified start/).waitFor();
   await page.click("[data-op=mode][value=gear]");
+  await page.locator("#gearControl").waitFor();
+  assert(await page.locator("#targetControl").isHidden());
+  await view("maintenance");
   await page.getByText(/Ready · Return to gear 4/).waitFor();
   assert.equal(await page.inputValue("#minutes"), "20");
   assert.equal(await page.inputValue("#interval"), "100");
@@ -356,6 +409,9 @@ try {
   page.on("dialog", (dialog) => dialog.accept());
   await page.click("#begin");
   await page.getByText(/s remaining/).waitFor();
+  await view("overview");
+  assert(await page.locator("#maintenanceAlert").isVisible());
+  await page.locator("#maintenanceAlert button").click();
   await page.click("#end");
   await page.getByText(/Ready · Return to gear 4/).waitFor();
   assert(!(await page.isChecked("#attended")));
@@ -373,6 +429,7 @@ try {
   assert.equal(await page.inputValue("#minutes"), "20");
   assert.equal(await page.inputValue("#interval"), "100");
   assert(await page.locator("#begin").isDisabled());
+  await view("schedule");
   await page.fill("#newName", "Away");
   await page.click("#newProfile");
   await page.getByText(/Profile created/).waitFor();
@@ -395,6 +452,22 @@ try {
   await page.selectOption("#profileChoice", "Away");
   assert.equal(await page.locator("#calendar .entry").count(), 2);
   assert(await page.locator("#deleteProfile").isDisabled());
+  await page.setViewportSize({ width: 375, height: 850 });
+  for (const name of [
+    "overview",
+    "schedule",
+    "history",
+    "maintenance",
+    "diagnostics",
+  ]) {
+    await view(name);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      name,
+    );
+  }
   assert.deepEqual(errors, []);
   console.log("Twelve-device browser integration passed");
 } finally {

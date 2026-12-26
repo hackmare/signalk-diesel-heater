@@ -13,6 +13,88 @@ let selected = null,
   scheduledHistory = [],
   ticks = 0,
   loading = 0;
+let fleet = [];
+let alertHeater = null;
+let targetDraft = false;
+let gearDraft = false;
+const views = ["overview", "schedule", "history", "maintenance", "diagnostics"];
+function selectView(name) {
+  if (!views.includes(name)) name = "overview";
+  for (const view of views) el("view-" + view).hidden = view !== name;
+  for (const button of document.querySelectorAll(".view-nav button")) {
+    if (button.dataset.view === name)
+      button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  if (name === "history") requestAnimationFrame(charts);
+}
+for (const button of document.querySelectorAll("[data-view]"))
+  button.addEventListener("click", () => {
+    if (
+      button.closest("#maintenanceAlert") &&
+      alertHeater &&
+      alertHeater !== selected &&
+      !busy
+    ) {
+      clearSelection(alertHeater);
+      el("device").value = alertHeater;
+    }
+    selectView(button.dataset.view);
+  });
+window.addEventListener("hashchange", () => selectView(location.hash.slice(1)));
+selectView(location.hash.slice(1));
+function connection(state, label) {
+  const badge = el("connectionBadge");
+  badge.dataset.state = state;
+  badge.lastElementChild.textContent = label;
+  el("dial").dataset.state = state;
+}
+function resetOverview() {
+  for (const key of [
+    "heaterState",
+    "heaterMode",
+    "targetReading",
+    "ambientReading",
+    "profilePreview",
+  ])
+    el(key).textContent = "—";
+  el("dialLabel").textContent = "Target temperature";
+  el("dial").style.setProperty("--progress", "0%");
+  el("controlAvailability").textContent = "Waiting for heater";
+  connection("waiting", "Awaiting data");
+}
+function updateAdjusters() {
+  const field = el("temperature");
+  const target = el("actions").querySelector('[data-op="targetTemperature"]');
+  const disabled = el("actions").disabled || target.disabled;
+  el("targetDown").disabled =
+    disabled || field.valueAsNumber <= Number(field.min);
+  el("targetUp").disabled =
+    disabled || field.valueAsNumber >= Number(field.max);
+}
+function adjustTarget(delta) {
+  if (el("actions").disabled) return;
+  const input = el("temperature");
+  const value = Number.isFinite(input.valueAsNumber)
+    ? input.valueAsNumber
+    : device?.targetC;
+  if (!Number.isFinite(value)) return;
+  input.value = String(
+    Math.min(Number(input.max), Math.max(Number(input.min), value + delta)),
+  );
+  targetDraft = true;
+  updateAdjusters();
+}
+el("temperature").addEventListener("input", () => {
+  targetDraft = true;
+  updateAdjusters();
+});
+el("level").addEventListener("change", () => {
+  gearDraft = true;
+});
+el("targetDown").onclick = () => adjustTarget(-1);
+el("targetUp").onclick = () => adjustTarget(1);
 const gear = (n) => (n === 10 ? "HH10" : String(n));
 function node(tag, text) {
   const x = document.createElement(tag);
@@ -53,7 +135,7 @@ function controls() {
         chosen === library.active);
   el("reload").disabled = busy || !device;
   const ops = device?.capabilities.operations || [];
-  for (const b of el("actions").querySelectorAll("button")) {
+  for (const b of el("actions").querySelectorAll("button[data-op]")) {
     const key = b.dataset.op;
     const action =
       {
@@ -66,7 +148,18 @@ function controls() {
       !ops.includes(action) ||
       (key === "gear" && device.mode !== "gear") ||
       (key === "targetTemperature" && device.mode === "gear");
+    if (key === "mode")
+      b.setAttribute("aria-pressed", String(device?.mode === b.value));
+    if (key === "autoStartStop")
+      b.setAttribute(
+        "aria-pressed",
+        String(
+          device?.autoStartStop != null &&
+            device.autoStartStop === (b.value === "on"),
+        ),
+      );
   }
+  updateAdjusters();
 }
 let settingsKey;
 function resetCycleForm() {
@@ -79,6 +172,27 @@ function cycleControls() {
   const d = device,
     m = d?.maintenance;
   const idle = m?.phase === "idle";
+  const cycles = fleet.filter(
+    (h) => h.maintenance && !["idle", "finished"].includes(h.maintenance.phase),
+  );
+  const active = cycles.find((h) => h.heaterId === selected) || cycles[0];
+  alertHeater = active?.heaterId || null;
+  el("maintenanceAlert").hidden = !active;
+  el("maintenanceAlert").querySelector("button").disabled = busy;
+  const label = active?.displayName || active?.heaterId || "";
+  el("maintenanceAlertText").textContent = !active
+    ? ""
+    : (cycles.length > 1
+        ? cycles.length + " heaters have active cleaning cycles. "
+        : "") +
+      (active.maintenance.phase === "check" ||
+      !active.connected ||
+      el("link").textContent.startsWith("Offline") ||
+      el("link").textContent.startsWith("Authentication required")
+        ? label +
+          " · Check the physical heater. Maximum power may still be active."
+        : label +
+          " · Supervised HH10 cycle in progress. Stay beside the heater.");
   if (!canWrite || !idle) el("attended").checked = false;
   const eligible =
     d?.state === "running" &&
@@ -238,59 +352,142 @@ function display() {
   const d = device;
   const h = d.health;
   el("healthPanel").hidden = !h;
-  el("healthSummary").textContent = h
-    ? [
-        "Controller started " +
+  el("healthUnavailable").hidden = !!h;
+  const summary = el("healthSummary");
+  summary.replaceChildren();
+  if (h) {
+    const counters = node("div", "");
+    counters.className = "health-counters";
+    for (const [label, number] of [
+      ["Controller restarts", h.controllerRestarts],
+      ["Bluetooth restarts", h.bluetoothRestarts],
+      ["Reconnections", h.reconnections],
+    ]) {
+      const block = node("div", "");
+      block.append(
+        node("small", label + " "),
+        node("strong", String(number ?? "—")),
+      );
+      counters.append(block);
+    }
+    summary.append(
+      counters,
+      node("p", "Bluetooth service · " + (h.bluetoothState ?? "unmonitored")),
+      node(
+        "p",
+        "Controller started · " +
           new Date(h.controllerStartedAt).toLocaleString(),
-        "Controller restarts " + h.controllerRestarts,
-        "Bluetooth service " + (h.bluetoothState ?? "unmonitored"),
-        "Observed Bluetooth restarts " + h.bluetoothRestarts,
-        "Heater reconnections " + h.reconnections,
-        ...(h.lastIssue
-          ? [
-              "Last issue " +
-                h.lastIssue.replaceAll("_", " ") +
-                " at " +
-                new Date(h.lastIssueAt).toLocaleString(),
-            ]
-          : []),
-      ].join(" · ")
-    : "";
+      ),
+      node(
+        "p",
+        h.lastIssue
+          ? "Last issue · " +
+              h.lastIssue.replaceAll("_", " ") +
+              " · " +
+              new Date(h.lastIssueAt).toLocaleString()
+          : "No connection issues recorded",
+      ),
+    );
+  }
   const show = (n, u = "") => (n == null ? "—" : n + u);
   el("link").textContent = [
     d.capabilities.simulated ? "Simulator" : "Physical heater",
     canWrite ? "Controls available" : "Read only",
-    d.connected
-      ? "Connected"
-      : (d.linkMessage || "Disconnected") + " · stale readings",
+    ...(!d.connected
+      ? [(d.linkMessage || "Disconnected") + " · stale readings"]
+      : []),
     ...(!d.connected &&
     d.consecutiveFailures &&
     d.linkMessage !== "Controller disconnected"
       ? ["Failed attempts: " + d.consecutiveFailures]
       : []),
-    d.observedAt || "Awaiting data",
+    d.observedAt
+      ? d.connected
+        ? "Updated " +
+          new Date(d.observedAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        : "Last reading " + new Date(d.observedAt).toLocaleString()
+      : "Awaiting data",
   ].join(" · ");
+  const gearMode = d.mode === "gear";
+  const live = d.connected;
+  const state = String(d.state || "Unknown").replaceAll("_", " ");
+  el("heaterState").textContent =
+    (live ? "" : "Last seen · ") +
+    state.charAt(0).toUpperCase() +
+    state.slice(1);
+  el("heaterMode").textContent = gearMode
+    ? "Fixed output"
+    : d.mode === "thermostat"
+      ? "Thermostat"
+      : d.state === "off"
+        ? "Standby"
+        : "Unknown mode";
+  el("controlAvailability").textContent = canWrite ? "" : "Read only";
+  el("dialLabel").textContent = gearMode ? "Power level" : "Target temperature";
+  el("targetReading").textContent = gearMode
+    ? d.gear
+      ? gear(d.gear)
+      : "—"
+    : show(d.targetC, " °C");
+  el("ambientReading").textContent = "Cabin " + show(d.ambientC, " °C");
+  el("profilePreview").textContent = d.activeProfile || "—";
+  el("targetControl").hidden = gearMode;
+  el("gearControl").hidden = !gearMode;
+  const [min, max] = d.capabilities.targetRangeC || [0, 40];
+  el("temperature").min = min;
+  el("temperature").max = max;
+  const [minGear, maxGear] = d.capabilities.gearRange || [1, 1];
+  const value = gearMode ? d.gear : d.targetC;
+  const fraction = gearMode
+    ? (value - minGear) / (maxGear - minGear || 1)
+    : (value - min) / (max - min || 1);
+  el("dial").style.setProperty(
+    "--progress",
+    (Number.isFinite(value) ? Math.max(0, Math.min(1, fraction)) * 75 : 0) +
+      "%",
+  );
+  connection(
+    live
+      ? d.fault != null
+        ? "fault"
+        : d.state === "running"
+          ? "heating"
+          : "ready"
+      : "offline",
+    live ? (d.fault != null ? "Heater fault" : "Connected") : "Disconnected",
+  );
+  if (!targetDraft && !busy && document.activeElement !== el("temperature"))
+    el("temperature").value = d.targetC ?? "";
+  if (
+    !gearDraft &&
+    !busy &&
+    d.gear != null &&
+    document.activeElement !== el("level")
+  )
+    el("level").value = String(d.gear);
   el("measurements").replaceChildren();
-  for (const [key, value] of Object.entries({
-    State: d.state,
-    Mode: d.mode,
-    Target: show(d.targetC, " °C"),
-    Gear: d.gear ? gear(d.gear) : null,
-    Ambient: show(d.ambientC, " °C"),
-    Body: show(d.bodyC, " °C"),
-    Supply: show(d.supplyV, " V"),
-    "Auto start/stop":
-      d.autoStartStop == null ? null : d.autoStartStop ? "On" : "Off",
-    Fault: d.fault,
-  })) {
+  for (const [key, value, detail] of [
+    ["Supply voltage", show(d.supplyV, " V"), "Electrical supply"],
+    ["Heater body", show(d.bodyC, " °C"), "Heat exchanger"],
+    ["Fault", d.fault == null ? "None" : String(d.fault), "Heater reported"],
+  ]) {
     const item = node("div", "");
-    item.append(node("small", key), node("strong", show(value)));
+    item.append(
+      node("small", key),
+      node("strong", value),
+      node("span", detail),
+    );
     el("measurements").append(item);
   }
 }
 async function refresh() {
   try {
     const state = await get(api);
+    fleet = state.heaters;
     if (selected === null && state.heaters.length)
       selected = state.heaters[0].heaterId;
     const next = state.heaters.find((d) => d.heaterId === selected);
@@ -309,6 +506,8 @@ async function refresh() {
     }
     el("device").value = selected || "";
     if (!next) {
+      resetOverview();
+      el("healthUnavailable").hidden = false;
       el("link").textContent = !state.healthy
         ? "Controller unavailable · awaiting connection"
         : state.heaters.length
@@ -337,6 +536,11 @@ async function refresh() {
     if (++ticks % 5 === 0) readHistory();
   } catch (e) {
     canWrite = false;
+    connection("offline", "Offline");
+    if (device && !el("heaterState").textContent.startsWith("Last seen"))
+      el("heaterState").textContent =
+        "Last seen · " + el("heaterState").textContent;
+    el("controlAvailability").textContent = "Read only";
     if (e.status === 401) {
       const signIn = node("a", "Sign in to Signal K");
       signIn.href =
@@ -414,6 +618,8 @@ async function put(field, value, out) {
           : "";
       return;
     }
+    if (field === "targetTemperature") targetDraft = false;
+    if (field === "gear") gearDraft = false;
     if (field === "profile") await profile();
     if (field === "profiles")
       await profile(value.action === "delete" ? null : value.name);
@@ -953,6 +1159,7 @@ function commandTime(d) {
     : Date.parse(d.finishedAt);
 }
 function charts() {
+  if (el("view-history").hidden) return;
   el("charts").replaceChildren();
   const start = Date.parse(samplesHistory.at(0)?.observedAt),
     end = Date.parse(samplesHistory.at(-1)?.observedAt);
@@ -1127,6 +1334,9 @@ function load() {
   readHistory();
 }
 function clearSelection(id) {
+  targetDraft = gearDraft = false;
+  resetOverview();
+  el("healthUnavailable").hidden = false;
   el("healthPanel").hidden = true;
   el("healthLog").replaceChildren();
   resetCycleForm();

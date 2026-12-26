@@ -1,22 +1,37 @@
 :root {
   color-scheme: dark;
-  --line: #314555;
-  --a: #7be5d2;
-  --muted: #b2c5d1;
+  --bg: #0b1118;
+  --panel: #141e29;
+  --surface: #192632;
+  --line: #2b3b4b;
+  --text: #edf3f8;
+  --muted: #a1b3c3;
+  --a: #f2b56f;
+  --cool: #8bd2c4;
+  --danger: #f99a93;
 }
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
-  background: #0b151f;
-  color: #eef6fd;
-  font: 16px/1.55 system-ui;
+  background: radial-gradient(ellipse at top, #1a2938 0, var(--bg) 48rem);
+  color: var(--text);
+  font:
+    16px/1.5 Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
 }
 main {
-  max-width: 980px;
+  max-width: 1160px;
   margin: auto;
-  padding: clamp(12px, 4vw, 40px);
+  padding: clamp(16px, 4vw, 48px);
 }
 h1,
 h2,
@@ -25,10 +40,19 @@ p {
   margin: 0 0 12px;
 }
 h1 {
-  font-size: 1.7rem;
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  margin: 0;
 }
 h2 {
-  font-size: 1.2rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+h3 {
+  font-size: 1rem;
+  margin-top: 24px;
 }
 header,
 fieldset > div,
@@ -42,54 +66,405 @@ fieldset > div,
 header {
   justify-content: space-between;
 }
+.topbar {
+  margin: 0 0 24px;
+  gap: 18px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--a);
+  background: #36291e;
+  border: 1px solid #60452e;
+}
+.brand-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.heater-select {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.heater-select select {
+  min-width: 180px;
+  max-width: min(52vw, 300px);
+}
+.connection-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 14px;
+  margin: 0 0 20px;
+}
+.connection-bar p {
+  font-size: 0.75rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.connection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 40px;
+  background: #2a3541;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.connection-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.connection-badge[data-state="ready"],
+.connection-badge[data-state="heating"] {
+  color: var(--cool);
+  background: #18332f;
+}
+.connection-badge[data-state="offline"],
+.connection-badge[data-state="fault"] {
+  color: var(--danger);
+  background: #3c2628;
+}
+.view-nav {
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin-bottom: 22px;
+  background: #101922;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.view-nav button {
+  flex: 1;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+.view-nav button[aria-current="page"] {
+  background: #293a48;
+  color: var(--text);
+  box-shadow: 0 1px 3px #0004;
+}
+.view-nav button:hover:enabled {
+  color: var(--text);
+  background: #243440;
+}
 article,
 #measurements > div {
-  background: #122332;
-  padding: 18px;
-  border-radius: 14px;
+  background: var(--panel);
+  padding: clamp(16px, 2.3vw, 26px);
+  border-radius: 19px;
   border: 1px solid var(--line);
   margin-bottom: 16px;
+  box-shadow: 0 8px 24px #0001;
+}
+.thermostat-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+}
+.thermostat-visual {
+  padding: clamp(20px, 3vw, 36px);
+  background: radial-gradient(ellipse at 48% 48%, #223143 0, #14212e 72%);
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.visual-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.visual-header h2 {
+  margin: 3px 0 0;
+  font-size: 1.55rem;
+}
+.eyebrow {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mode-badge {
+  border: 1px solid #445769;
+  color: #d4e0e9;
+  padding: 6px 10px;
+  border-radius: 30px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.dial {
+  --progress: 0%;
+  position: relative;
+  aspect-ratio: 1;
+  width: min(100%, 290px);
+  margin: 22px auto 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 225deg,
+    var(--a) 0 var(--progress),
+    #405265 var(--progress) 75%,
+    transparent 75%
+  );
+}
+.dial[data-state="offline"],
+.dial[data-state="waiting"],
+.dial[data-state="fault"] {
+  --a: #748492;
+  filter: saturate(0.45);
+}
+.dial-face {
+  width: 89%;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 30%, #223243, #15202c 72%);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px #415265,
+    0 0 18px #101822;
+  text-align: center;
+}
+.dial-face strong {
+  color: var(--text);
+  font-size: clamp(2.45rem, 5.6vw, 4.25rem);
+  font-weight: 500;
+  letter-spacing: -0.075em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin: 5px 0;
+}
+.dial-ambient {
+  color: #c6d4df;
+  font-size: clamp(0.9rem, 2.5vw, 1.05rem);
+}
+.profile-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 15px 0 0;
+  border-top: 1px solid var(--line);
+}
+.profile-preview .eyebrow {
+  grid-column: 1 / -1;
+}
+.profile-preview strong {
+  font-size: 1.05rem;
+}
+.text-button {
+  border: 0;
+  background: transparent;
+  color: var(--cool);
+  padding: 5px;
+  font-size: 0.83rem;
+}
+.thermostat-controls {
+  padding: clamp(18px, 3vw, 34px);
+  min-width: 0;
+}
+.control-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.control-heading h2 {
+  font-size: 1.35rem;
+  margin: 0;
+}
+.control-heading .eyebrow {
+  font-size: 0.65rem;
+}
+#actions {
+  margin: 0;
+}
+#actions > .control-group {
+  display: grid;
+  gap: 8px;
+  align-items: start;
+  margin: 0 0 22px;
+}
+#actions .control-group:last-child {
+  margin-bottom: 0;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #101922;
+  padding: 4px;
+  gap: 3px;
+}
+.segmented button {
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.83rem;
+  padding: 9px 7px;
+  min-height: 44px;
+}
+.segmented button[aria-pressed="true"] {
+  color: var(--text);
+  background: #314555;
+}
+.adjust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#temperature {
+  flex: 1;
+  min-width: 66px;
+  width: 5em;
+  min-height: 49px;
+  font-size: 1.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#temperature::-webkit-inner-spin-button,
+#temperature::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+#temperature {
+  appearance: textfield;
+}
+.adjust {
+  font-weight: 500;
+  font-size: 1.45rem;
+  width: 46px;
+  min-height: 49px;
+  padding: 4px;
+}
+#level {
+  min-height: 49px;
+  flex: 1;
+  min-width: 90px;
+}
+.power-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.primary {
+  background: var(--a);
+  border-color: var(--a);
+  color: #241a12;
+  min-height: 49px;
+}
+.primary:hover:enabled {
+  background: #ffd19c;
+  color: #241a12;
+}
+.stop-button {
+  color: #ffd1cd;
+  border-color: #82504e;
+  background: #362629;
+}
+.stop-button:hover:enabled {
+  background: #553334;
+}
+#result {
+  display: block;
+  margin-top: 15px;
+  font-size: 0.85rem;
 }
 #measurements {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 #measurements > div {
-  margin-bottom: 6px;
+  margin: 0;
+  padding: 18px;
+  display: grid;
+  gap: 5px;
+}
+#measurements strong {
+  font-size: 1.55rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#measurements span {
+  font-size: 0.72rem;
+  color: var(--muted);
 }
 p,
 small,
 label {
   color: var(--muted);
 }
+small {
+  font-size: 0.83rem;
+}
 strong {
   display: block;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   overflow-wrap: anywhere;
 }
 button,
 input,
 select {
-  padding: 9px;
+  padding: 10px 12px;
   font: inherit;
-  border-radius: 7px;
-  border: 1px solid #527085;
-  background: #0e1d2a;
+  border-radius: 9px;
+  border: 1px solid #43576b;
+  background: #111c26;
   color: inherit;
   max-width: 100%;
+  min-height: 42px;
 }
 button {
-  color: var(--a);
+  color: var(--cool);
   cursor: pointer;
   font-weight: 600;
+  font-size: 0.9rem;
 }
 button:hover:enabled {
-  background: #214451;
+  background: #243746;
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.44;
   cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--cool);
+  outline-offset: 3px;
 }
 fieldset {
   padding: 0;
@@ -106,28 +481,52 @@ label {
   align-items: center;
   flex-wrap: wrap;
 }
+input[type="checkbox"] {
+  min-height: auto;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--cool);
+  flex: 0 0 auto;
+}
 #entries,
-#windows {
+#windows,
+#calendar {
   display: block;
 }
 .entry {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px;
+  margin: 8px 0;
+  background: #111c26;
+  border-radius: 11px;
+  border: 1px solid var(--line);
 }
 .days {
   width: 10em;
 }
-output,
-#link {
-  color: var(--a);
+output {
+  color: var(--cool);
+  overflow-wrap: anywhere;
+}
+#link a {
+  color: var(--cool);
 }
 #charts canvas {
   width: 100%;
   height: 94px;
   display: block;
+  margin: 5px 0 18px;
+  background: #101923;
+  border-radius: 9px;
 }
-#log {
-  padding-left: 20px;
+#log,
+#healthLog {
+  padding-left: 22px;
+}
+#log li,
+#healthLog li {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
 }
 #profile label,
 #profile .entry {
@@ -137,19 +536,27 @@ output,
 #zone {
   width: min(100%, 19rem);
 }
-.caution {
-  padding: 12px;
+.caution,
+.alert-strip {
+  padding: 14px;
   color: #ffda9a;
-  border-left: 4px solid #ffb549;
+  border: 1px solid #765533;
+  border-radius: 10px;
   background: #392c1e;
 }
-#cycle [hidden] {
-  display: none;
+.alert-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.alert-strip button {
+  color: #ffda9a;
+  border-color: #765533;
 }
 #plan {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-  margin-top: 16px;
   overflow-wrap: anywhere;
 }
 #plan h4 {
@@ -159,7 +566,7 @@ output,
   display: block;
   width: 100%;
   fill: none;
-  stroke: #ffda9a;
+  stroke: var(--a);
   stroke-width: 2;
   background: repeating-linear-gradient(
     90deg,
@@ -171,13 +578,12 @@ output,
   display: flex;
   justify-content: space-between;
 }
-
-#library[hidden],
-#activationSection[hidden] {
-  display: none;
-}
 #library {
   display: block;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #111c26;
 }
 #library > div {
   display: flex;
@@ -189,10 +595,179 @@ output,
 #newName {
   max-width: min(18rem, 70vw);
 }
-#calendar {
-  display: block;
-}
 #activeProfile {
-  color: var(--a);
+  color: var(--cool);
   overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .thermostat-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .thermostat-visual {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .dial {
+    width: min(76%, 265px);
+  }
+  .dial-face strong {
+    font-size: clamp(2.45rem, 9vw, 4rem);
+  }
+  #measurements {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .heater-select {
+    flex: 1;
+  }
+  .heater-select select {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .view-nav button {
+    flex: 0 0 auto;
+    padding: 10px 13px;
+  }
+}
+@media (max-width: 380px) {
+  .adjust-row .primary {
+    flex-basis: 100%;
+  }
+  .profile-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .text-button {
+    text-align: left;
+  }
+  #measurements > div {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    margin-bottom: 14px;
+    gap: 10px;
+  }
+  .connection-bar {
+    gap: 6px 10px;
+    margin-bottom: 12px;
+  }
+  .connection-bar p {
+    font-size: 0.72rem;
+  }
+  .view-nav {
+    margin-bottom: 14px;
+    padding: 4px;
+    gap: 2px;
+  }
+  .view-nav button {
+    flex: 1;
+    font-size: 0.72rem;
+    padding: 8px 3px;
+    min-height: 42px;
+  }
+  .thermostat-visual {
+    padding: 16px 20px;
+  }
+  .visual-header h2 {
+    font-size: 1.3rem;
+  }
+  .dial {
+    width: min(64%, 205px);
+    margin: 12px auto;
+  }
+  .dial-face strong {
+    font-size: clamp(2.3rem, 9vw, 3.3rem);
+  }
+  .dial-face .eyebrow {
+    font-size: 0.64rem;
+  }
+  .profile-preview {
+    padding-top: 10px;
+  }
+  .thermostat-controls {
+    padding: 16px 20px;
+  }
+  .control-heading {
+    margin-bottom: 14px;
+  }
+  #actions {
+    display: flex;
+    flex-direction: column;
+  }
+  #actions > .control-group {
+    margin-bottom: 16px;
+  }
+  #targetControl,
+  #gearControl {
+    order: -1;
+  }
+  #temperature {
+    min-width: 50px;
+  }
+  #measurements {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  #measurements > div {
+    padding: 11px;
+  }
+  #measurements strong {
+    font-size: 1.15rem;
+  }
+  #measurements small {
+    font-size: 0.72rem;
+  }
+  #measurements span {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .view-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #measurements {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dial[data-state="ready"] {
+  --a: #8ba0b0;
+}
+.health-counters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 20px;
+}
+.health-counters > div {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #101923;
+}
+.health-counters strong {
+  font-size: 1.7rem;
+}
+@media (max-width: 480px) {
+  .health-counters {
+    gap: 5px;
+  }
+  .health-counters > div {
+    padding: 9px;
+  }
+  .health-counters small {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar .brand {
+    flex: 0 0 100%;
+  }
+  .topbar .heater-select {
+    flex: 0 0 100%;
+  }
 }
