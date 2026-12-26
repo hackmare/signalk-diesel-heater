@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 // Only run against the isolated Signal K server created by plugin-ci.
 test("installed plugin serves its read-only API and dashboard without a controller", async () => {
@@ -24,7 +25,14 @@ test("installed plugin serves its read-only API and dashboard without a controll
     spec.paths["/heaters/{id}/profile"].get.operationId,
     "getHeaterProfile",
   );
-  const icon = await get("/" + id + "/heater.svg");
+  const manifest = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const iconUrl = new URL(
+    manifest.signalk.appIcon,
+    new URL("/" + id + "/", url),
+  );
+  const icon = await get(iconUrl.pathname);
   assert.match(icon.headers.get("content-type"), /^image\/svg\+xml/);
   const dashboard = await (await get("/" + id + "/index.html")).text();
   assert.match(dashboard, /<title>Diesel heaters<\/title>/);

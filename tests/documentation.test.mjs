@@ -15,7 +15,7 @@ test("the package includes App Store assets, setup guidance and version history"
   assert.ok(read("CHANGELOG.md").includes("## " + manifest.version));
   assert.ok(manifest.files.includes("public"));
   assert.match(
-    read(manifest.signalk.appIcon),
+    read("public/" + manifest.signalk.appIcon),
     /<svg.*width="256".*height="256"/,
   );
   for (const [key, option] of Object.entries(instance.schema.properties)) {
