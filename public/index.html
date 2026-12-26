@@ -188,8 +188,11 @@
         </p>
         <p>
           HH10 is ordinary maximum power. It does not activate a factory
-          cleaning program. The Pi will request the previous gear when the timer
-          expires. Gear mode remains active.
+          cleaning program. The controller temporarily selects gear mode when
+          needed, runs HH10 and restores the previous operating mode and
+          settings. The active temperature schedule resumes at the applicable
+          target. A manual temperature hold lasts until the next scheduled
+          change.
         </p>
         <p id="cycleState" role="status"></p>
         <fieldset id="cycle" disabled>
@@ -222,7 +225,7 @@
             >
           </div>
           <button id="begin" disabled>Start supervised HH10</button>
-          <button id="end" hidden>End early and restore gear</button>
+          <button id="end" hidden>End early and restore settings</button>
           <button id="complete" hidden>Confirm cleaning and reset hours</button>
           <button id="dismiss" hidden>Clear without resetting hours</button>
         </fieldset>

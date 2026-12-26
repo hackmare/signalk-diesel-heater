@@ -154,8 +154,11 @@ The separate `configure` action takes `durationMinutes` and `intervalHours`
 while idle. It preserves the accumulated time. The dashboard displays
 `reminderDue` as a reminder and publishes it at `environment.heaters.<id>.cleaningDue`
 (boolean or null for unsupported controllers). Begin also requires
-a fresh observation timestamp, previous gear and whole minutes. The controller
-handles timing and readback. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
+a fresh observation timestamp and whole minutes. Gear mode requires the
+previous gear. When the controller reports thermostatStart, the dashboard can
+start from a running thermostat, passing its previous target and automatic
+start/stop setting for verified restoration. The controller handles temporary
+mode changes, timing and readback. The active temperature schedule resumes at its applicable target; a manual hold remains until the next scheduled change. Older controllers retain gear-only cleaning. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
 
 ## Connection watchdog
 

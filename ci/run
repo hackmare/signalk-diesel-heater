@@ -36,7 +36,7 @@ cd "$ROOT"
 JOBS="test format coverage dashboard"
 # The controller commit the dashboard test runs against: keep equal to the ref in .github/workflows/signalk-ci.yml
 # (job_dashboard fails while that file names another).
-CONTROLLER_SHA="d730681243fef0f667ffb8ec15723d43e77a0924"
+CONTROLLER_SHA="2d32046c95d30bff04011f19196ed138169b0b8b"
 PY_VERSION="3.12"
 
 say() { printf '%s\n' "$*"; }

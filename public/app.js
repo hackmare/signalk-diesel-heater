@@ -194,14 +194,35 @@ function cycleControls() {
         : label +
           " · Supervised HH10 cycle in progress. Stay beside the heater.");
   if (!canWrite || !idle) el("attended").checked = false;
-  const eligible =
+  const operations = d?.capabilities.operations || [];
+  const running =
     d?.state === "running" &&
-    d.mode === "gear" &&
-    d.gear >= 1 &&
-    d.gear < 10 &&
     d.fault == null &&
     d.capabilities.gearRange?.[1] === 10 &&
-    d.capabilities.operations.includes("setGear");
+    operations.includes("setGear");
+  const thermostat = d?.mode === "thermostat";
+  const thermostatEligible =
+    thermostat &&
+    m?.thermostatStart === true &&
+    Number.isInteger(d.targetC) &&
+    operations.includes("setMode") &&
+    operations.includes("setTargetC") &&
+    (!d.capabilities.autoStartStop || typeof d.autoStartStop === "boolean") &&
+    (d.autoStartStop == null || operations.includes("setAutoStartStop"));
+  const eligible =
+    running &&
+    ((d.mode === "gear" && d.gear >= 1 && d.gear < 10) || thermostatEligible);
+  const returnTo =
+    m?.previousMode === "thermostat"
+      ? m.phase === "finished"
+        ? "thermostat at " +
+          (m.restoredTargetC ?? m.previousTargetC) +
+          " °C" +
+          (m.restoredScheduleEnabled ? " on the active schedule" : "")
+        : m.previousScheduleEnabled
+          ? "thermostat and active schedule"
+          : "thermostat at " + m.previousTargetC + " °C"
+      : "gear " + m?.previousGear;
   el("cycle").disabled = busy || !canWrite || !m;
   const supported =
     Number.isInteger(m?.intervalHours) && Number.isInteger(m?.durationMinutes);
@@ -275,20 +296,25 @@ function cycleControls() {
     ? "Check the physical heater now. HH10 may still be active. Lower power locally if needed."
     : {
         idle: eligible
-          ? "Ready · Return to gear " + d.gear
-          : "Requires a running heater in gear 1–9 with HH10 control.",
+          ? "Ready · Return to " +
+            (thermostat
+              ? "thermostat at " + d.targetC + " °C"
+              : "gear " + d.gear)
+          : thermostat && !m.thermostatStart
+            ? "Update the controller to start cleaning from thermostat mode."
+            : "Requires a running heater with HH10 control and restorable settings.",
         starting: "Waiting for HH10 confirmation…",
         running:
           "HH10 · " +
           Math.floor(m.remainingSeconds / 60) +
           " min " +
           (m.remainingSeconds % 60) +
-          " s remaining · Return to gear " +
-          m.previousGear,
-        restoring: "Verifying return to gear " + m.previousGear + "…",
+          " s remaining · Return to " +
+          returnTo,
+        restoring: "Verifying return to " + returnTo + "…",
         finished:
-          "Gear " +
-          m.previousGear +
+          returnTo.charAt(0).toUpperCase() +
+          returnTo.slice(1) +
           " restored. Confirm only if you supervised the complete run.",
       }[m.phase];
 }
@@ -328,15 +354,22 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
     if (action === "begin") {
       if (!el("attended").checked || !el("minutes").reportValidity()) return;
       value.minutes = el("minutes").valueAsNumber;
-      value.previousGear = device.gear;
+      value.previousGear = device.gear ?? null;
       value.observedAt = device.observedAt;
+      if (device.mode === "thermostat") {
+        value.previousMode = "thermostat";
+        value.previousTargetC = device.targetC;
+        value.previousAutoStartStop = device.autoStartStop ?? null;
+      }
     }
     const message = {
       begin:
         "Do not run remotely. Stay beside the heater. Run HH10 for " +
         value.minutes +
-        " min, then request gear " +
-        value.previousGear +
+        " min, then restore " +
+        (value.previousMode === "thermostat"
+          ? "thermostat settings and resume any active schedule"
+          : "gear " + value.previousGear) +
         "? If the connection fails, lower the gear locally.",
       complete:
         "I supervised this whole run and confirmed the heater left HH10. Reset observed running hours?",
@@ -593,9 +626,16 @@ async function put(field, value, out) {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value }),
+        ...(field === "maintenance"
+          ? { signal: AbortSignal.timeout(45000) }
+          : {}),
       },
     );
-    for (let i = 0; r.state === "PENDING" && i < 24; i++) {
+    for (
+      let i = 0;
+      r.state === "PENDING" && i < (field === "maintenance" ? 80 : 24);
+      i++
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       const url = new URL(
         r.href ||
