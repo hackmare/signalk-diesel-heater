@@ -436,6 +436,23 @@ try {
     await view("overview");
     await page.click("[data-op=mode][value=thermostat]");
     await page.locator("#targetControl").waitFor();
+    const firstProfileUrl = url.replace("second/profile", "first/profile");
+    const firstProfile = await (
+      await fetch(firstProfileUrl, { headers })
+    ).json();
+    const cleaningDue = new Date(Date.now() + 6000).toISOString();
+    const scheduleResponse = await fetch(firstProfileUrl, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        ...firstProfile,
+        enabled: true,
+        zone: "UTC",
+        entries: [{ at: cleaningDue, targetC: 23 }],
+      }),
+    });
+    assert.equal(scheduleResponse.status, 200);
+    const cleaningProfile = await scheduleResponse.json();
     await view("maintenance");
     await page.fill("#minutes", "1");
     await page.fill("#interval", "12");
@@ -449,13 +466,24 @@ try {
     ).json();
     assert.equal(active.mode, "gear");
     assert.equal(active.gear, 10);
+    assert.equal(active.maintenance.previousScheduleEnabled, true);
+    assert(Date.now() < Date.parse(cleaningDue));
+    await delay(Math.max(0, Date.parse(cleaningDue) - Date.now() + 500));
+    const during = await (
+      await fetch(url.replace("second/profile", "first"), { headers })
+    ).json();
+    assert.equal(during.gear, 10);
     await page.click("#end");
     await page.getByText(/Ready · Return to thermostat/).waitFor();
     const restored = await (
       await fetch(url.replace("second/profile", "first"), { headers })
     ).json();
     assert.equal(restored.mode, "thermostat");
-    assert.equal(restored.targetC, active.maintenance.previousTargetC);
+    assert.equal(restored.targetC, 23);
+    assert.deepEqual(
+      await (await fetch(firstProfileUrl, { headers })).json(),
+      cleaningProfile,
+    );
     assert.equal(
       restored.autoStartStop,
       active.maintenance.previousAutoStartStop,

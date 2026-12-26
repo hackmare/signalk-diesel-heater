@@ -158,7 +158,7 @@ a fresh observation timestamp and whole minutes. Gear mode requires the
 previous gear. When the controller reports thermostatStart, the dashboard can
 start from a running thermostat, passing its previous target and automatic
 start/stop setting for verified restoration. The controller handles temporary
-mode changes, timing and readback. Older controllers retain gear-only cleaning. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
+mode changes, timing and readback. The active temperature schedule resumes at its applicable target; a manual hold remains until the next scheduled change. Older controllers retain gear-only cleaning. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
 
 ## Connection watchdog
 

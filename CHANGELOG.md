@@ -4,7 +4,9 @@
 
 - Start an attended HH10 run directly from thermostat mode when the controller
   supports it. Verify the temporary mode change and restore the previous
-  thermostat target and automatic start/stop setting afterward.
+  thermostat mode and automatic start/stop setting afterward. Resume the active
+  schedule at the applicable temperature, preserving manual holds until the
+  next scheduled change.
 - Retain the gear-mode workflow for older controllers. Report unconfirmed
   transitions as requiring a physical check.
 - Allow extra time for the verified multi-command maintenance operation.

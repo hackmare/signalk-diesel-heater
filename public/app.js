@@ -214,7 +214,14 @@ function cycleControls() {
     ((d.mode === "gear" && d.gear >= 1 && d.gear < 10) || thermostatEligible);
   const returnTo =
     m?.previousMode === "thermostat"
-      ? "thermostat at " + m.previousTargetC + " °C"
+      ? m.phase === "finished"
+        ? "thermostat at " +
+          (m.restoredTargetC ?? m.previousTargetC) +
+          " °C" +
+          (m.restoredScheduleEnabled ? " on the active schedule" : "")
+        : m.previousScheduleEnabled
+          ? "thermostat and active schedule"
+          : "thermostat at " + m.previousTargetC + " °C"
       : "gear " + m?.previousGear;
   el("cycle").disabled = busy || !canWrite || !m;
   const supported =
@@ -361,7 +368,7 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
         value.minutes +
         " min, then restore " +
         (value.previousMode === "thermostat"
-          ? "thermostat at " + value.previousTargetC + " °C"
+          ? "thermostat settings and resume any active schedule"
           : "gear " + value.previousGear) +
         "? If the connection fails, lower the gear locally.",
       complete:
