@@ -8,9 +8,9 @@
 #   coverage   signalk-ci.yml's plugin-ci coverage: build, then npm run coverage (85 % of lines).
 #   dashboard  signalk-ci.yml's dashboard job: the plugin beside diesel-heater-controller at CONTROLLER_SHA, installed
 #              with pip into a private virtualenv, and npm run test:browser in headless Google Chrome.
-# Not here (they stay on GitHub's hosted runners for now): the plugin-ci legs on linux-arm64, macOS and Windows; Node
-# 24 and 26 (a job runs one Node: CI_NODE_MAJOR); the Signal K server integration test (npm installs
-# signalk-server@latest, which no lockfile pins).
+# Not here (they stay on GitHub's hosted runners for now): the plugin-ci legs on linux-arm64, macOS and Windows; the
+# Node majors the host doesn't have (a job runs the host's one Node: CI_NODE_MAJOR); the Signal K server integration
+# test (npm installs signalk-server@latest, which no lockfile pins).
 #
 # Host: git, tar, node + npm; dashboard also Python 3.12 and Google Chrome where Playwright's "chrome" channel looks
 # (/opt/google/chrome/chrome on Linux): tests/browser.mjs launches that channel, no other path.
@@ -19,7 +19,8 @@
 #   CI_TMP                a private scratch folder for this job (default: a new mktemp -d, removed at the end). The
 #                         job's copy of the commit, node_modules, npm cache, virtualenv, HOME and XDG folders live
 #                         under it, so nothing reaches the checkout or the next job.
-#   CI_NODE_MAJOR         the Node major version the job requires (default 22, as checks.yml).
+#   CI_NODE_MAJOR         the Node major version the job requires. Unset: any major signalk-ci.yml tests (22, 24,
+#                         26), so a host with Node 24 runs the jobs; checks.yml's Node 22 stays on hosted runners.
 #   CI_PYTHON             dashboard: the Python 3.12 to use (default python3.12, else python3 if it is 3.12).
 #   CI_CONTROLLER_REPO    dashboard, required: a local clone of hackmare/diesel-heater-controller that has
 #                         CONTROLLER_SHA. The job copies that commit with git archive; it fetches nothing from GitHub.
@@ -65,9 +66,17 @@ trap 'exit 143' TERM
 job_env() {
   local t
   for t in git tar node npm; do command -v "$t" >/dev/null 2>&1 || fail "no $t"; done
-  local want=${CI_NODE_MAJOR:-22} major
+  local major
   major=$(node -p 'process.versions.node.split(".")[0]')
-  [ "$major" = "$want" ] || fail "node $(node --version), not $want (CI_NODE_MAJOR)"
+  if [ -n "${CI_NODE_MAJOR:-}" ]; then
+    [ "$major" = "$CI_NODE_MAJOR" ] || fail "node $(node --version), not $CI_NODE_MAJOR (CI_NODE_MAJOR)"
+  else
+    case "$major" in
+      22 | 24 | 26) ;;
+      *) fail "node $(node --version), not 22, 24 or 26 (set CI_NODE_MAJOR to require one)" ;;
+    esac
+  fi
+  echo "node $(node --version)"
   local h="$CI_TMP/home"
   mkdir -p "$h/.cache" "$h/.config" "$h/.local/state" "$h/.npm" "$CI_TMP/tmp"
   export HOME="$h" XDG_CACHE_HOME="$h/.cache" XDG_CONFIG_HOME="$h/.config" XDG_STATE_HOME="$h/.local/state"
