@@ -196,3 +196,13 @@ expire on the next update after one minute. The controller can report its own
 restart only after it reconnects. Existing connection and heater alarms remain
 on `notifications.environment.heaters.{id}`. Check the connection and reading
 time before relying on the last reported state.
+
+### Dashboard navigation
+
+The overview shows the selected heater's reported target or gear, cabin
+temperature, operating state and active profile. It provides mode-specific
+controls, with step buttons that edit the target locally until Set target is
+pressed. Schedule, History, Maintenance and Health have dedicated views.
+The connection status stays visible across views. An unfinished supervised
+HH10 run or a run requiring a physical check is highlighted across the fleet,
+with a link to the affected heater. The selected view survives a page reload.

@@ -6,238 +6,376 @@
   <title>Diesel heaters</title>
   <link rel="stylesheet" href="style.css" />
   <main>
-    <header>
-      <h1>Diesel heaters</h1>
-      <select id="device" aria-label="Heater"></select>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"
+          ><svg viewBox="0 0 32 32" fill="none">
+            <path
+              d="M6 9h20M6 16h20M6 23h20"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+            />
+            <path
+              d="M11 5v22M21 5v22"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              opacity=".55"
+            /></svg
+        ></span>
+        <h1>Diesel heaters</h1>
+      </div>
+      <label class="heater-select"
+        >Heater
+        <select id="device" aria-label="Heater"></select
+      ></label>
     </header>
-    <p id="link" role="status">Connecting…</p>
-    <section id="measurements" aria-label="Latest observations"></section>
-    <article>
-      <h2>Control</h2>
-      <form id="control" novalidate>
-        <fieldset disabled id="actions">
-          <div>
-            <label
-              >Target °C<input id="temperature" type="number" step="1" /></label
-            ><button data-op="targetTemperature">Set target</button>
+    <div class="connection-bar">
+      <span id="connectionBadge" class="connection-badge" data-state="waiting"
+        ><i></i><span>Connecting</span></span
+      >
+      <p id="link" role="status">Connecting…</p>
+    </div>
+    <div id="maintenanceAlert" class="alert-strip" role="status" hidden>
+      <span id="maintenanceAlertText"></span>
+      <button type="button" data-view="maintenance">Open maintenance</button>
+    </div>
+    <nav class="view-nav" aria-label="Heater views">
+      <button type="button" data-view="overview" aria-current="page">
+        Overview
+      </button>
+      <button type="button" data-view="schedule">Schedule</button>
+      <button type="button" data-view="history">History</button>
+      <button type="button" data-view="maintenance">Maintenance</button>
+      <button type="button" data-view="diagnostics" aria-label="Diagnostics">
+        Health
+      </button>
+    </nav>
+    <section id="view-overview" class="view" aria-label="Overview">
+      <article class="thermostat-card">
+        <div class="thermostat-visual">
+          <div class="visual-header">
+            <div>
+              <span class="eyebrow">Heater status</span>
+              <h2 id="heaterState">Awaiting data</h2>
+            </div>
+            <span class="mode-badge" id="heaterMode">—</span>
           </div>
-          <div>
-            <label>Power level<select id="level"></select></label
-            ><button data-op="gear">Set gear</button>
+          <div class="dial" id="dial" data-state="waiting">
+            <div class="dial-face">
+              <span id="dialLabel" class="eyebrow">Target temperature</span>
+              <strong id="targetReading">—</strong>
+              <span class="dial-ambient" id="ambientReading">—</span>
+            </div>
           </div>
-          <div>
-            <button data-op="mode" value="thermostat">Thermostat mode</button
-            ><button data-op="mode" value="gear">Gear mode</button>
-          </div>
-          <div>
-            <button data-op="autoStartStop" value="on">
-              Enable auto start/stop</button
-            ><button data-op="autoStartStop" value="off">
-              Disable auto start/stop
+          <div class="profile-preview">
+            <span class="eyebrow">Active profile</span>
+            <strong id="profilePreview">—</strong>
+            <button type="button" data-view="schedule" class="text-button">
+              View schedule <span aria-hidden="true">→</span>
             </button>
           </div>
-          <div>
-            <button data-op="start">Start</button
-            ><button data-op="stop">Stop</button>
-          </div>
-        </fieldset>
-      </form>
-      <p>
-        Automatic start/stop can reignite a heater after a target change. Gear
-        mode uses fixed output.
-      </p>
-      <output id="result" role="status"></output>
-    </article>
-    <article>
-      <h2>Manual cleaning · HH10</h2>
-      <p class="caution">
-        <b>Do not run remotely.</b> Stay beside the heater throughout. A lost
-        connection or Pi failure can leave it at full power. Be ready to lower
-        the gear at the physical controller.
-      </p>
-      <strong id="runtime">Waiting for heater…</strong>
-      <small id="cleaned"></small>
-      <p id="reminder" role="status"></p>
-      <p>
-        Suggested starting settings from the TB MAX2 factory program are 20
-        minutes and a reminder every 100 operating hours. Check your model’s
-        manual before choosing a duration for HH10.
-      </p>
-      <p>
-        HH10 is ordinary maximum power. It does not activate a factory cleaning
-        program. The Pi will request the previous gear when the timer expires.
-        Gear mode remains active.
-      </p>
-      <p id="cycleState" role="status"></p>
-      <fieldset id="cycle" disabled>
-        <div id="beginOptions">
-          <label
-            >Duration (minutes, 1–20)<input
-              type="number"
-              min="1"
-              max="20"
-              step="1"
-              required
-              id="minutes"
-          /></label>
-          <label
-            >Reminder interval (operating hours)<input
-              id="interval"
-              type="number"
-              min="1"
-              max="2147483647"
-              step="1"
-              required
-          /></label>
-          <button id="saveCycle">Save settings</button>
-          <button id="tbPreset">Use TB MAX2 settings</button>
         </div>
-        <div id="presence">
-          <label
-            ><input type="checkbox" id="attended" /> I am beside this heater and
-            can lower its gear.</label
-          >
-        </div>
-        <button id="begin" disabled>Start supervised HH10</button>
-        <button id="end" hidden>End early and restore gear</button>
-        <button id="complete" hidden>Confirm cleaning and reset hours</button>
-        <button id="dismiss" hidden>Clear without resetting hours</button>
-      </fieldset>
-      <output id="cycleResult" role="alert"></output>
-    </article>
-    <article>
-      <h2>Recent readings</h2>
-      <p id="range"></p>
-      <div id="charts"></div>
-      <section id="plan" aria-label="Saved schedule"></section>
-    </article>
-    <article>
-      <header>
-        <h2>Heating schedule</h2>
-        <button id="reload">Reload saved</button>
-      </header>
-      <div id="library" hidden>
-        <p id="activeProfile" aria-live="polite"></p>
-        <div>
-          <label
-            >Editing
-            <select id="profileChoice"></select
-          ></label>
-          <button type="button" id="activateProfile">
-            Activate saved profile
-          </button>
-          <button type="button" id="deleteProfile">
-            Delete inactive profile
-          </button>
-        </div>
-        <div>
-          <label
-            >New profile name
-            <input id="newName" maxlength="80" placeholder="Weekend"
-          /></label>
-          <button type="button" id="newProfile">New blank profile</button>
-          <button type="submit" form="editor" id="copyProfile">
-            Save settings as new
-          </button>
-        </div>
-        <p>
-          New profiles start inactive with an empty activation calendar. The
-          graph shows the active profile.
-        </p>
-      </div>
-      <form id="editor">
-        <fieldset id="profile" disabled>
-          <div>
-            <label>Time zone<select id="zone" required></select></label
-            ><label
-              ><input type="checkbox" id="enabled" /> Schedule enabled</label
+        <div class="thermostat-controls">
+          <div class="control-heading">
+            <h2>Heat control</h2>
+            <span class="eyebrow" id="controlAvailability"
+              >Waiting for heater</span
             >
           </div>
-          <p>
-            All times below use this zone. Local uses this device’s zone when
-            you save. Changing zones keeps weekly times and windows on the same
-            clock hours and converts one-time changes and pauses to the new
-            zone. Days run from Monday (0) to Sunday (6).
-          </p>
-          <p>
-            Leave the end blank for a change that lasts to the next setting. For
-            overlapping periods the most recently added or edited setting wins
-            until it ends. A manual change lasts until the next scheduled
-            change. Disable scheduling to hold it longer. When a period ends,
-            the next applicable target takes over, or the previous observed
-            target is restored if no other setting applies.
-          </p>
-          <section id="activationSection" hidden>
-            <h3>Activate this profile</h3>
-            <p>
-              Each activation replaces the active profile. Its commands,
-              including future stops, will no longer run. Schedule a return
-              explicitly. These dates use the profile time zone and run
-              independently of the heating schedule checkbox.
-            </p>
-            <div id="calendar"></div>
-            <button type="button" id="activateWeekly">
-              Add weekly activation
-            </button>
-            <button type="button" id="activateDate">
-              Add dated activation
-            </button>
-            <button type="button" id="activateRepeat">
-              Add recurring activation
-            </button>
-            <h3>Temperature settings</h3>
-          </section>
-          <div id="entries"></div>
-          <button type="button" id="add">Add weekly change</button>
-          <button type="button" id="once">Add one-time change</button>
-          <h3>Scheduled power</h3>
-          <p>
-            Starts can ignite the heater automatically. A missed stop can leave
-            it running. The controller needs power and a working connection for
-            both commands.
-          </p>
-          <button type="button" id="weeklyPower">
-            Add weekly start or stop
-          </button>
-          <button type="button" id="oncePower">
-            Add one-time start or stop
-          </button>
-          <button type="button" id="repeatPower">
-            Add recurring start or stop
-          </button>
-          <button type="button" id="runPeriod">Add dated start and stop</button>
-          <p>
-            Set start and stop separately for a repeating run. Repeat through
-            limits future commands and does not turn the heater off. Monthly
-            dates missing from a month are skipped.
-          </p>
-          <h3>Schedule windows</h3>
-          <p>
-            Outside these windows scheduled changes, including starts and stops,
-            are skipped. Factory timers still control shutdown and rest periods.
-            An empty list permits changes all week.
-          </p>
-          <div id="windows"></div>
-          <button type="button" id="addWindow">Add window</button>
+          <form id="control" novalidate>
+            <fieldset disabled id="actions">
+              <div class="control-group">
+                <span class="eyebrow">Mode</span>
+                <div class="segmented">
+                  <button data-op="mode" value="thermostat">
+                    Thermostat mode
+                  </button>
+                  <button data-op="mode" value="gear">Gear mode</button>
+                </div>
+              </div>
+              <div id="targetControl" class="control-group">
+                <label for="temperature" class="eyebrow"
+                  >Set temperature °C</label
+                >
+                <div class="adjust-row">
+                  <button
+                    type="button"
+                    class="adjust"
+                    id="targetDown"
+                    aria-label="Decrease target temperature"
+                  >
+                    −
+                  </button>
+                  <input
+                    id="temperature"
+                    type="number"
+                    aria-label="Target temperature in Celsius"
+                    step="1"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="adjust"
+                    id="targetUp"
+                    aria-label="Increase target temperature"
+                  >
+                    +
+                  </button>
+                  <button class="primary" data-op="targetTemperature">
+                    Set target
+                  </button>
+                </div>
+              </div>
+              <div id="gearControl" class="control-group" hidden>
+                <label for="level" class="eyebrow">Power level</label>
+                <div class="adjust-row">
+                  <select id="level" aria-label="Power level"></select
+                  ><button class="primary" data-op="gear">Set gear</button>
+                </div>
+              </div>
+              <div class="control-group">
+                <span class="eyebrow">Auto start/stop</span>
+                <div class="segmented">
+                  <button
+                    data-op="autoStartStop"
+                    value="on"
+                    aria-label="Enable auto start/stop"
+                  >
+                    On</button
+                  ><button
+                    data-op="autoStartStop"
+                    value="off"
+                    aria-label="Disable auto start/stop"
+                  >
+                    Off
+                  </button>
+                </div>
+                <small>Can reignite the heater automatically.</small>
+              </div>
+              <div class="control-group">
+                <span class="eyebrow">Power</span>
+                <div class="power-actions">
+                  <button data-op="start">Start heater</button
+                  ><button data-op="stop" class="stop-button">
+                    Stop heater
+                  </button>
+                </div>
+              </div>
+            </fieldset>
+          </form>
+          <output id="result" role="status"></output>
+        </div>
+      </article>
+      <section id="measurements" aria-label="Latest observations"></section>
+    </section>
+    <section id="view-maintenance" class="view" aria-label="Maintenance" hidden>
+      <article>
+        <h2>Manual cleaning · HH10</h2>
+        <p class="caution">
+          <b>Do not run remotely.</b> Stay beside the heater throughout. A lost
+          connection or Pi failure can leave it at full power. Be ready to lower
+          the gear at the physical controller.
+        </p>
+        <strong id="runtime">Waiting for heater…</strong>
+        <small id="cleaned"></small>
+        <p id="reminder" role="status"></p>
+        <p>
+          Suggested starting settings from the TB MAX2 factory program are 20
+          minutes and a reminder every 100 operating hours. Check your model’s
+          manual before choosing a duration for HH10.
+        </p>
+        <p>
+          HH10 is ordinary maximum power. It does not activate a factory
+          cleaning program. The Pi will request the previous gear when the timer
+          expires. Gear mode remains active.
+        </p>
+        <p id="cycleState" role="status"></p>
+        <fieldset id="cycle" disabled>
+          <div id="beginOptions">
+            <label
+              >Duration (minutes, 1–20)<input
+                type="number"
+                min="1"
+                max="20"
+                step="1"
+                required
+                id="minutes"
+            /></label>
+            <label
+              >Reminder interval (operating hours)<input
+                id="interval"
+                type="number"
+                min="1"
+                max="2147483647"
+                step="1"
+                required
+            /></label>
+            <button id="saveCycle">Save settings</button>
+            <button id="tbPreset">Use TB MAX2 settings</button>
+          </div>
+          <div id="presence">
+            <label
+              ><input type="checkbox" id="attended" /> I am beside this heater
+              and can lower its gear.</label
+            >
+          </div>
+          <button id="begin" disabled>Start supervised HH10</button>
+          <button id="end" hidden>End early and restore gear</button>
+          <button id="complete" hidden>Confirm cleaning and reset hours</button>
+          <button id="dismiss" hidden>Clear without resetting hours</button>
+        </fieldset>
+        <output id="cycleResult" role="alert"></output>
+      </article>
+    </section>
+    <section id="view-history" class="view" aria-label="History" hidden>
+      <article>
+        <h2>Recent readings</h2>
+        <p id="range"></p>
+        <div id="charts"></div>
+      </article>
+      <article>
+        <h2>Recent commands</h2>
+        <ol id="log"></ol>
+      </article>
+    </section>
+    <section id="view-schedule" class="view" aria-label="Schedule" hidden>
+      <article>
+        <section id="plan" aria-label="Saved schedule"></section>
+      </article>
+      <article>
+        <header>
+          <h2>Heating schedule</h2>
+          <button id="reload">Reload saved</button>
+        </header>
+        <div id="library" hidden>
+          <p id="activeProfile" aria-live="polite"></p>
           <div>
             <label
-              >Pause until (optional)<input type="datetime-local" id="pause"
-            /></label>
+              >Editing
+              <select id="profileChoice"></select
+            ></label>
+            <button type="button" id="activateProfile">
+              Activate saved profile
+            </button>
+            <button type="button" id="deleteProfile">
+              Delete inactive profile
+            </button>
           </div>
-          <button>Save profile</button>
-        </fieldset>
-      </form>
-      <output id="saved" role="status"></output>
-    </article>
-    <article id="healthPanel" hidden>
-      <h2>Connection health</h2>
-      <p id="healthSummary"></p>
-      <ol id="healthLog"></ol>
-    </article>
-    <article>
-      <h2>Recent commands</h2>
-      <ol id="log"></ol>
-    </article>
+          <div>
+            <label
+              >New profile name
+              <input id="newName" maxlength="80" placeholder="Weekend"
+            /></label>
+            <button type="button" id="newProfile">New blank profile</button>
+            <button type="submit" form="editor" id="copyProfile">
+              Save settings as new
+            </button>
+          </div>
+          <p>
+            New profiles start inactive with an empty activation calendar. The
+            graph shows the active profile.
+          </p>
+        </div>
+        <form id="editor">
+          <fieldset id="profile" disabled>
+            <div>
+              <label>Time zone<select id="zone" required></select></label
+              ><label
+                ><input type="checkbox" id="enabled" /> Schedule enabled</label
+              >
+            </div>
+            <p>
+              All times below use this zone. Local uses this device’s zone when
+              you save. Changing zones keeps weekly times and windows on the
+              same clock hours and converts one-time changes and pauses to the
+              new zone. Days run from Monday (0) to Sunday (6).
+            </p>
+            <p>
+              Leave the end blank for a change that lasts to the next setting.
+              For overlapping periods the most recently added or edited setting
+              wins until it ends. A manual change lasts until the next scheduled
+              change. Disable scheduling to hold it longer. When a period ends,
+              the next applicable target takes over, or the previous observed
+              target is restored if no other setting applies.
+            </p>
+            <section id="activationSection" hidden>
+              <h3>Activate this profile</h3>
+              <p>
+                Each activation replaces the active profile. Its commands,
+                including future stops, will no longer run. Schedule a return
+                explicitly. These dates use the profile time zone and run
+                independently of the heating schedule checkbox.
+              </p>
+              <div id="calendar"></div>
+              <button type="button" id="activateWeekly">
+                Add weekly activation
+              </button>
+              <button type="button" id="activateDate">
+                Add dated activation
+              </button>
+              <button type="button" id="activateRepeat">
+                Add recurring activation
+              </button>
+              <h3>Temperature settings</h3>
+            </section>
+            <div id="entries"></div>
+            <button type="button" id="add">Add weekly change</button>
+            <button type="button" id="once">Add one-time change</button>
+            <h3>Scheduled power</h3>
+            <p>
+              Starts can ignite the heater automatically. A missed stop can
+              leave it running. The controller needs power and a working
+              connection for both commands.
+            </p>
+            <button type="button" id="weeklyPower">
+              Add weekly start or stop
+            </button>
+            <button type="button" id="oncePower">
+              Add one-time start or stop
+            </button>
+            <button type="button" id="repeatPower">
+              Add recurring start or stop
+            </button>
+            <button type="button" id="runPeriod">
+              Add dated start and stop
+            </button>
+            <p>
+              Set start and stop separately for a repeating run. Repeat through
+              limits future commands and does not turn the heater off. Monthly
+              dates missing from a month are skipped.
+            </p>
+            <h3>Schedule windows</h3>
+            <p>
+              Outside these windows scheduled changes, including starts and
+              stops, are skipped. Factory timers still control shutdown and rest
+              periods. An empty list permits changes all week.
+            </p>
+            <div id="windows"></div>
+            <button type="button" id="addWindow">Add window</button>
+            <div>
+              <label
+                >Pause until (optional)<input type="datetime-local" id="pause"
+              /></label>
+            </div>
+            <button>Save profile</button>
+          </fieldset>
+        </form>
+        <output id="saved" role="status"></output>
+      </article>
+    </section>
+    <section id="view-diagnostics" class="view" aria-label="Diagnostics" hidden>
+      <article id="healthPanel" hidden>
+        <h2>Connection health</h2>
+        <div id="healthSummary"></div>
+        <ol id="healthLog"></ol>
+      </article>
+      <article id="healthUnavailable" hidden>
+        <h2>Connection health</h2>
+        <p>Health history is unavailable until the controller reports it.</p>
+      </article>
+    </section>
   </main>
   <script src="app.js"></script>
 </html>
