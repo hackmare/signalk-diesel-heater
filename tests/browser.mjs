@@ -489,6 +489,31 @@ try {
       active.maintenance.previousAutoStartStop,
     );
   }
+  if (beforeCleaning.maintenance?.offStart) {
+    await view("overview");
+    await page.click("[data-op=stop]");
+    await page.getByText(/first · Verified stop/).waitFor();
+    await view("maintenance");
+    await page.getByText(/Ready · Start, warm up for 5 min/).waitFor();
+    await page.check("#attended");
+    assert(!(await page.locator("#begin").isDisabled()));
+    await page.click("#begin");
+    await page.getByText(/Warm-up · 5 min remaining before HH10/).waitFor();
+    const warming = await (
+      await fetch(url.replace("second/profile", "first"), { headers })
+    ).json();
+    assert.equal(warming.maintenance.phase, "warming");
+    assert.equal(warming.maintenance.returnOff, true);
+    assert.equal(warming.mode, "thermostat");
+    assert.equal(warming.gear, null);
+    await page.click("#end");
+    await page.getByText(/Ready · Start, warm up for 5 min/).waitFor();
+    const stopped = await (
+      await fetch(url.replace("second/profile", "first"), { headers })
+    ).json();
+    assert.equal(stopped.state, "off");
+    assert.equal(stopped.maintenance.phase, "idle");
+  }
   await view("schedule");
   if (beforeCleaning.maintenance?.thermostatStart) {
     // The schedule was saved via the API, so reload the dashboard's edit revision.

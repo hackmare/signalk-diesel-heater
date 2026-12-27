@@ -144,8 +144,8 @@ Each snapshot in the plugin's `GET /heaters` response may include a
 The dashboard reads `maintenance` from per-heater snapshots. Older controllers
 leave the panel unavailable. Under `environment.heaters.<id>`, `observedRunTime`
 is measured in seconds, `lastCleaned` is the operator confirmation timestamp
-or null, and `cleaningPhase` is idle, starting, running, restoring, finished or
-check. A check phase raises a Signal K notification requiring local attention.
+or null, and `cleaningPhase` is idle, starting, warming, running, restoring,
+cooling, finished or check. A check phase raises a Signal K notification requiring local attention.
 
 **Do not run remotely.** The authorized Signal K PUT action `maintenance`
 forwards the controller maintenance request. All actions require the latest
@@ -158,7 +158,11 @@ a fresh observation timestamp and whole minutes. Gear mode requires the
 previous gear. When the controller reports thermostatStart, the dashboard can
 start from a running thermostat, passing its previous target and automatic
 start/stop setting for verified restoration. The controller handles temporary
-mode changes, timing and readback. The active temperature schedule resumes at its applicable target; a manual hold remains until the next scheduled change. Older controllers retain gear-only cleaning. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
+mode changes, timing and readback. Controllers reporting `offStart: true` also
+allow an attended cycle from off. They wait five minutes after confirmed ignition
+at the normal operating setting, run HH10, restore the original settings,
+then verify completed shutdown. The dashboard shows warm-up and cooldown
+separately. The active temperature schedule resumes at its applicable target; a manual hold remains until the next scheduled change. Older controllers retain gear-only cleaning. See the [controller interface](https://github.com/hackmare/diesel-heater-controller/blob/main/docs/interface.md#attended-hh10-run).
 
 ## Connection watchdog
 

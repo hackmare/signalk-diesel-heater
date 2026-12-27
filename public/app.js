@@ -192,7 +192,7 @@ function cycleControls() {
         ? label +
           " · Check the physical heater. Maximum power may still be active."
         : label +
-          " · Supervised HH10 cycle in progress. Stay beside the heater.");
+          " · Supervised cleaning cycle in progress. Stay beside the heater.");
   if (!canWrite || !idle) el("attended").checked = false;
   const operations = d?.capabilities.operations || [];
   const running =
@@ -209,11 +209,23 @@ function cycleControls() {
     operations.includes("setTargetC") &&
     (!d.capabilities.autoStartStop || typeof d.autoStartStop === "boolean") &&
     (d.autoStartStop == null || operations.includes("setAutoStartStop"));
+  const stoppedEligible =
+    d?.state === "off" &&
+    d.fault == null &&
+    m?.offStart === true &&
+    d.capabilities.gearRange?.[1] === 10 &&
+    ["start", "stop", "setGear", "setMode", "setTargetC"].every((op) =>
+      operations.includes(op),
+    ) &&
+    (!d.capabilities.autoStartStop || operations.includes("setAutoStartStop"));
   const eligible =
-    running &&
-    ((d.mode === "gear" && d.gear >= 1 && d.gear < 10) || thermostatEligible);
-  const returnTo =
-    m?.previousMode === "thermostat"
+    stoppedEligible ||
+    (running &&
+      ((d.mode === "gear" && d.gear >= 1 && d.gear < 10) ||
+        thermostatEligible));
+  const returnTo = m?.returnOff
+    ? "off"
+    : m?.previousMode === "thermostat"
       ? m.phase === "finished"
         ? "thermostat at " +
           (m.restoredTargetC ?? m.previousTargetC) +
@@ -265,7 +277,7 @@ function cycleControls() {
     !eligible ||
     !el("attended").checked ||
     !el("minutes").validity.valid;
-  el("end").hidden = m?.phase !== "running";
+  el("end").hidden = !["warming", "running"].includes(m?.phase);
   el("complete").hidden = m?.phase !== "finished";
   el("dismiss").hidden = !["check", "finished"].includes(m?.phase);
   if (!m) {
@@ -293,17 +305,27 @@ function cycleControls() {
     (!idle && (!d.connected || el("link").textContent.startsWith("Offline")));
   el("cycleState").classList.toggle("caution", warn);
   el("cycleState").textContent = warn
-    ? "Check the physical heater now. HH10 may still be active. Lower power locally if needed."
+    ? (m.issue ? m.issue + " · " : "") +
+      "Check the physical heater now. HH10 may still be active. Lower power locally if needed."
     : {
-        idle: eligible
-          ? "Ready · Return to " +
-            (thermostat
-              ? "thermostat at " + d.targetC + " °C"
-              : "gear " + d.gear)
-          : thermostat && !m.thermostatStart
-            ? "Update the controller to start cleaning from thermostat mode."
-            : "Requires a running heater with HH10 control and restorable settings.",
-        starting: "Waiting for HH10 confirmation…",
+        idle: stoppedEligible
+          ? "Ready · Start, warm up for 5 min, run HH10 and shut down"
+          : eligible
+            ? "Ready · Return to " +
+              (thermostat
+                ? "thermostat at " + d.targetC + " °C"
+                : "gear " + d.gear)
+            : d.state === "off" && !m.offStart
+              ? "Update the controller to start cleaning from off."
+              : thermostat && !m.thermostatStart
+                ? "Update the controller to start cleaning from thermostat mode."
+                : "Requires an available heater with HH10 control and restorable settings.",
+        starting: "Waiting for heater command confirmation…",
+        warming: m.warmupStartedAt
+          ? "Warm-up · " +
+            Math.ceil(m.remainingSeconds / 60) +
+            " min remaining before HH10"
+          : "Starting heater · Waiting for confirmed running state",
         running:
           "HH10 · " +
           Math.floor(m.remainingSeconds / 60) +
@@ -312,10 +334,14 @@ function cycleControls() {
           " s remaining · Return to " +
           returnTo,
         restoring: "Verifying return to " + returnTo + "…",
+        cooling: "Stopping · Waiting for the heater to finish cooling…",
         finished:
-          returnTo.charAt(0).toUpperCase() +
-          returnTo.slice(1) +
-          " restored. Confirm only if you supervised the complete run.",
+          (m.returnOff
+            ? "Heater shut down."
+            : returnTo.charAt(0).toUpperCase() +
+              returnTo.slice(1) +
+              " restored.") +
+          " Confirm only if you supervised the complete run.",
       }[m.phase];
 }
 el("attended").onchange = cycleControls;
@@ -356,7 +382,9 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
       value.minutes = el("minutes").valueAsNumber;
       value.previousGear = device.gear ?? null;
       value.observedAt = device.observedAt;
-      if (device.mode === "thermostat") {
+      if (device.state === "off") {
+        value.previousState = "off";
+      } else if (device.mode === "thermostat") {
         value.previousMode = "thermostat";
         value.previousTargetC = device.targetC;
         value.previousAutoStartStop = device.autoStartStop ?? null;
@@ -364,12 +392,17 @@ for (const action of ["begin", "end", "complete", "dismiss"]) {
     }
     const message = {
       begin:
-        "Do not run remotely. Stay beside the heater. Run HH10 for " +
-        value.minutes +
-        " min, then restore " +
-        (value.previousMode === "thermostat"
-          ? "thermostat settings and resume any active schedule"
-          : "gear " + value.previousGear) +
+        "Do not run remotely. Stay beside the heater. " +
+        (value.previousState === "off"
+          ? "Start, warm up for 5 min, run HH10 for " +
+            value.minutes +
+            " min, restore operating settings and shut down"
+          : "Run HH10 for " +
+            value.minutes +
+            " min, then restore " +
+            (value.previousMode === "thermostat"
+              ? "thermostat settings and resume any active schedule"
+              : "gear " + value.previousGear)) +
         "? If the connection fails, lower the gear locally.",
       complete:
         "I supervised this whole run and confirmed the heater left HH10. Reset observed running hours?",
