@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Allow a supervised cleaning cycle to start a heater that is off. After
+  confirmed ignition, warm up for five minutes at the normal setting,
+  run HH10, restore settings, then wait for normal shutdown.
+- Show warming and cooling states in the maintenance view, with cancellation
+  available during warm-up.
+
 ## 0.4.0
 
 - Start an attended HH10 run directly from thermostat mode when the controller

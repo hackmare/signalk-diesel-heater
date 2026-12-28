@@ -163,9 +163,11 @@ power locally. The presence checkbox is an acknowledgement, not a location check
 This feature runs ordinary maximum power. It does not activate a manufacturer
 cleaning program or verify removal of deposits. Check the model manual first.
 Use an updated controller with maintenance support, authorized Signal K controls
-and permission to set gear. Start from a running heater in gear 1–9. Enter
-1–20 whole minutes, acknowledge your presence and confirm the heater and gear.
-The range is a software limit.
+and permission to set gear. With a current controller, begin from a running
+heater in gear 1–9 or thermostat mode, or from off with start and stop
+permissions. A heater that starts from off first runs at its normal setting
+for five minutes after confirmed ignition. Enter 1–20 whole minutes of HH10,
+acknowledge your presence and confirm the heater. The range is a software limit.
 
 Choose a duration and reminder interval per heater, then select **Save settings**.
 The defaults of 20 minutes and 100 observed operating hours follow the
@@ -175,11 +177,12 @@ They are a reference for that model. Check your own model’s instructions.
 reaching the reminder threshold never start a run. The dashboard shows
 the time remaining until the next reminder and highlights when it is due.
 
-The Pi requests the previous gear on early end or timer expiry. Verify the
-physical panel. Return to thermostat mode manually if desired. Gear mode
-can prevent scheduled temperature changes. Check the panel immediately
-if the run is interrupted. Only confirm cleaning after supervising the full
-run and verifying return. Early end or dismissal retains the hours.
+The Pi restores the previous mode and applicable settings on early end or
+timer expiry. A heater started for cleaning then shuts down normally; the
+dashboard waits for cooldown completion. Cancel during warm-up to stop without
+HH10. Check the physical panel immediately if interrupted. Only confirm
+cleaning after supervising the full run and verifying restoration or shutdown.
+Early end or dismissal retains the hours.
 
 Each heater tracks observed running hours from the start of tracking or last
 confirmation, excluding gaps and offline time. Keep heater IDs stable.
